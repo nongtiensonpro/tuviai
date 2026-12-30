@@ -44,14 +44,33 @@ describe('MinorStarVerification - Phase 1', () => {
     expect(p1999[11]?.auxStars.some(s => s.name === 'Thiên Vu')).toBe(true);
   });
 
-  it('an Thiên Riêu đúng theo công thức: (1 + month - 1) % 12', () => {
+  it('chỉ an Thiên Diêu một lần; Thiên Riêu là alias, không phải sao thứ hai', () => {
     // Tháng 4 -> 4 - 1 + 1 = 4 (Thìn)
     const { completedPalaces } = buildCompletedPalaces(1995, 4, 15, 5, 'Nam');
-    expect(completedPalaces[4]?.auxStars.some(s => s.name === 'Thiên Riêu')).toBe(true);
+    expect(completedPalaces[4]?.auxStars.some(s => s.name === 'Thiên Diêu')).toBe(true);
 
     // Tháng 8 -> 8 - 1 + 1 = 8 (Thân)
     const { completedPalaces: p1999 } = buildCompletedPalaces(1999, 8, 15, 3, 'Nam');
-    expect(p1999[8]?.auxStars.some(s => s.name === 'Thiên Riêu')).toBe(true);
+    expect(p1999[8]?.auxStars.some(s => s.name === 'Thiên Diêu')).toBe(true);
+
+    expect(completedPalaces.flatMap(palace => palace.auxStars).filter(star => star.name === 'Thiên Riêu')).toHaveLength(0);
+    expect(p1999.flatMap(palace => palace.auxStars).filter(star => star.name === 'Thiên Riêu')).toHaveLength(0);
+  });
+
+  it('giữ Ân Quang/Thiên Quý đối xứng qua trục Sửu–Mùi cho mọi giờ và ngày sinh', () => {
+    for (let hourChiIdx = 0; hourChiIdx < 12; hourChiIdx++) {
+      for (let day = 1; day <= 30; day++) {
+        const { completedPalaces } = buildCompletedPalaces(1995, 4, day, hourChiIdx, 'Nam');
+        const anQuangIdx = completedPalaces.findIndex(palace => palace.auxStars.some(star => star.name === 'Ân Quang'));
+        const thienQuyIdx = completedPalaces.findIndex(palace => palace.auxStars.some(star => star.name === 'Thiên Quý'));
+        const vanKhucIdx = (4 + hourChiIdx) % 12;
+        const expectedThienQuyIdx = ((vanKhucIdx - day + 2) % 12 + 12) % 12;
+
+        expect(anQuangIdx).toBeGreaterThanOrEqual(0);
+        expect(thienQuyIdx).toBe(expectedThienQuyIdx);
+        expect(thienQuyIdx).toBe((2 - anQuangIdx + 12) % 12);
+      }
+    }
   });
 
   it('verify Thiên Quan/Phúc ở Can Ất', () => {

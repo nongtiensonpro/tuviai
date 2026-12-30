@@ -83,8 +83,7 @@ export const STAR_DESC: Record<string, string> = {
   'Hồng Loan': 'Hôn nhân, sự vui vẻ, mang tính máu huyết, nữ tính và cực kỳ duyên dáng lãng mạn.',
   'Thiên Hỷ': 'Tin vui đột ngột, đám cưới, sinh đẻ. Đôi khi chủ về tính chưng diện, làm đỏm, hài hước.',
   'Thiên Hình': 'Luật pháp, hình khắc, uy quyền, quân đao, sẹo vết mổ xẻ trên người. Đóng đúng chỗ là Quan Tư Tướng Giác.',
-  'Thiên Diêu': 'Ngôi sao lẳng lơ, chơi bời, xảo quyệt nhưng cũng đem tới sức quyến rũ chết người và khiếu đồng bóng.',
-  'Thiên Riêu': 'Tương tự Thiên Diêu. Ngôi sao lẳng lơ, chơi bời, quyến rũ và mang tính chất đào hoa phong lưu.',
+  'Thiên Diêu': 'Còn gọi Thiên Riêu. Ngôi sao lẳng lơ, chơi bời, xảo quyệt nhưng cũng đem tới sức quyến rũ chết người và khiếu đồng bóng.',
   'Thiên Y': 'Y khoa, phương tiện thuốc men, người mát tay trong chữa trị bệnh tật.',
   'Thiên Giải': 'Tai ương gặp Thiên Giải hóa cát, giúp trừ tà, thoát chốn nguy nan.',
   'Địa Giải': 'Hóa giải hung tinh ở mức độ nhẹ, giúp tiêu tai tan bệnh, chủ về sự che chở.',
@@ -175,6 +174,7 @@ export const getStarDescription = (name: string): string => {
   if (cleanName.includes('Hóa Quyền')) return STAR_DESC['Hóa Quyền'];
   if (cleanName.includes('Hóa Khoa')) return STAR_DESC['Hóa Khoa'];
   if (cleanName.includes('Thai Phụ') || cleanName.includes('Đài Phụ')) return STAR_DESC['Thai Phụ'];
+  if (cleanName === 'Thiên Riêu') return STAR_DESC['Thiên Diêu'];
   if (STAR_DESC[cleanName]) return STAR_DESC[cleanName];
 
   return `"${cleanName}" Một trong hàng trăm phụ tinh của Tử Vi, tương tác sức mạnh với các sao trong vị trí Cung hiện tại. Tạm thời chưa có hồ sơ.`;

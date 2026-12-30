@@ -10,7 +10,7 @@
 
 import { BRIGHTNESS } from '../src/core/astrology/StarConstants';
 import { getStarNguHanh } from '../src/core/astrology/NguHanhEngine';
-import { STAR_CATALOG, getNatalStarCount } from '../src/core/astrology/StarCatalog';
+import { STAR_CATALOG, getNatalStarCount, NATAL_STAR_TARGET } from '../src/core/astrology/StarCatalog';
 import type { StarBrightness } from '../src/core/types/ZiweiTypes';
 
 const CHI_VN = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'];
@@ -89,7 +89,7 @@ describe('Ngũ hành sao — GĐ3-L6 (không phụ thuộc strip "Lưu ")', () =
     for (const s of STAR_CATALOG.filter(x => x.scope === 'natal')) {
       expect(() => getStarNguHanh(s.name)).not.toThrow();
     }
-    expect(getNatalStarCount()).toBe(121);
+    expect(getNatalStarCount()).toBe(NATAL_STAR_TARGET);
   });
 
   it('sao lạ vẫn fail-fast', () => {

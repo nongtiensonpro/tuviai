@@ -52,6 +52,7 @@ describe('StarDescriptions coverage', () => {
     expect(getStarDescription('Triệt')).toBe(getStarDescription('Triệt Không'));
     expect(getStarDescription('Tuần')).toBe(getStarDescription('Tuần Không'));
     expect(getStarDescription('Đài Phụ')).toBe(getStarDescription('Thai Phụ'));
+    expect(getStarDescription('Thiên Riêu')).toBe(getStarDescription('Thiên Diêu'));
     expect(getStarDescription('Hóa Lộc')).toContain('Tứ Hóa');
     expect(getStarDescription('Hóa Quyền')).toContain('Tứ Hóa');
     expect(getStarDescription('Hóa Khoa')).toContain('Tứ Hóa');

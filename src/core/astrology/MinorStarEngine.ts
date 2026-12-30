@@ -220,11 +220,11 @@ function placeTapDieu(
 ): void {
   // === 3.1. An theo Tháng sinh ===
   placeStarByMonth(palaces, 'Thiên Hình', month, m => (9 + m - 1) % 12, 'sha');
+  // Thiên Diêu và Thiên Riêu là hai cách đọc của cùng một sao; chỉ an tên chuẩn.
   placeStarByMonth(palaces, 'Thiên Diêu', month, m => (1 + m - 1) % 12, 'sha');
   placeStarByMonth(palaces, 'Thiên Y', month, m => (1 + m - 1) % 12, 'cat');
   placeStarByMonth(palaces, 'Thiên Giải', month, m => (8 + m - 1) % 12, 'cat');
   placeStarByMonth(palaces, 'Địa Giải', month, m => (7 + m - 1) % 12, 'cat');
-  placeStarByMonth(palaces, 'Thiên Riêu', month, m => (1 + m - 1) % 12, 'sha');
   placeStarByMonth(palaces, 'Nguyệt Giải', month, m => (8 + Math.floor((m - 1) / 2)) % 12, 'cat');
   placeStarByMonth(palaces, 'Âm Sát', month, m => (2 - ((m - 1) % 6) * 2 + 12) % 12, 'sha');
   placeStarByMonth(palaces, 'Thiên Nguyệt', month, {
@@ -247,7 +247,9 @@ function placeTapDieu(
   placeStar(palaces, 'Ân Quang', mod12(vanXuongIdx + day - 2), 'cat');
 
   const vanKhucIdx = (4 + hourChiIdx) % 12;
-  placeStar(palaces, 'Thiên Quý', mod12(vanKhucIdx - (day - 1) - 1), 'cat');
+  // Văn Khúc là ngày 1, đếm nghịch đến ngày sinh rồi tiến lại 1 cung.
+  // Quang–Quý luôn đối xứng qua trục Sửu–Mùi: quyIdx = 2 - anQuangIdx (mod 12).
+  placeStar(palaces, 'Thiên Quý', mod12(vanKhucIdx - day + 2), 'cat');
 
   // === 3.3. An theo Giờ sinh ===
   placeStar(palaces, 'Thai Phụ', mod12(vanKhucIdx + 2), 'cat');

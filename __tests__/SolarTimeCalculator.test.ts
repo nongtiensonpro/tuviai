@@ -62,6 +62,29 @@ describe('SolarTimeCalculator & Astronomical Calibration', () => {
       expect(result.minute).toBe(19);
       expect(result.dayShift).toBe(0);
     });
+
+    it('Case 27/09/1998 09:10 tại Cao Bằng: cộng hiệu chỉnh một lần thành 09:24, vẫn giờ Tỵ', () => {
+      const calibrated = calibrateSolarDate({
+        year: 1998,
+        month: 9,
+        day: 27,
+        hourMode: 'exact',
+        exactHour: 9,
+        exactMinute: 10,
+        birthPlace: 'Cao Bằng',
+      });
+
+      expect(calibrated.longitudeOffset).toBeCloseTo(5.0524, 4);
+      expect(calibrated.eot).toBeCloseTo(9.79818968947913, 8);
+      expect(calibrated.totalOffset).toBeCloseTo(14.850589689479108, 8);
+      expect(calibrated.trueSolarHour).toBe(9);
+      expect(calibrated.trueSolarMinute).toBe(24);
+      expect(calibrated.hour).toBe(9);
+      expect(calibrated.minute).toBe(24);
+
+      const chart = buildZiweiChart(calibrated, 'male');
+      expect(chart.lunarDate.hourChi).toBe('Tỵ');
+    });
   });
 
   describe('Học thuyết và Ca kiểm thử Thực tế (Case Studies)', () => {

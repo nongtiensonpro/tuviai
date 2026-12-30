@@ -44,16 +44,16 @@ describe('Exhaustive Auxiliary Stars Verification', () => {
   it('khớp 100% Kình Dương & Đà La cho 10 Thiên Can', () => {
     // Expected positions: [Kinh, DaLa]
     const EXPECTED_KINH_DALA: Record<TenCan, [number, number]> = {
-      'Giáp': [3, 2],  // Mão, Dần
-      'Ất': [4, 3],   // Thìn, Mão
-      'Bính': [6, 5],  // Ngọ, Tỵ
-      'Mậu': [6, 5],  // Ngọ, Tỵ
-      'Đinh': [7, 6],  // Mùi, Ngọ
-      'Kỷ': [7, 6],   // Mùi, Ngọ
-      'Canh': [9, 8],  // Dậu, Thân
-      'Tân': [10, 9], // Tuất, Dậu
-      'Nhâm': [0, 11], // Tý, Hợi
-      'Quý': [1, 0],   // Sửu, Tý
+      'Giáp': [3, 1],  // Mão, Sửu
+      'Ất': [4, 2],   // Thìn, Dần
+      'Bính': [6, 4],  // Ngọ, Thìn
+      'Mậu': [6, 4],  // Ngọ, Thìn
+      'Đinh': [7, 5],  // Mùi, Tỵ
+      'Kỷ': [7, 5],   // Mùi, Tỵ
+      'Canh': [9, 7],  // Dậu, Mùi
+      'Tân': [10, 8], // Tuất, Thân
+      'Nhâm': [0, 10], // Tý, Tuất
+      'Quý': [1, 11],   // Sửu, Hợi
     };
 
     CAN_NAMES.forEach((can, canIdx) => {

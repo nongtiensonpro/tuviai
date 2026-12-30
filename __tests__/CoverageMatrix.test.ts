@@ -127,7 +127,7 @@ describe('Corpus 60 hoa giáp × 12 giờ — bảng an sao độc lập', () =>
       const kd = KINH_DUONG[c.can as keyof typeof KINH_DUONG];
       expect(hasStar(c.chart, lt, 'Lộc Tồn')).toBe(true);
       expect(hasStar(c.chart, kd, 'Kình Dương')).toBe(true);
-      expect(hasStar(c.chart, mod12(kd - 1), 'Đà La')).toBe(true);
+      expect(hasStar(c.chart, mod12(lt - 1), 'Đà La')).toBe(true);
     }
   });
 

@@ -3,15 +3,20 @@ import { getStarNguHanh } from '../src/core/astrology/NguHanhEngine';
 import {
   getNatalStarCount,
   getNatalStarDefinitions,
+  getStarDefinition,
   NATAL_STAR_TARGET,
   STAR_CATALOG,
 } from '../src/core/astrology/StarCatalog';
 import { REFERENCE_CHART_FIXTURES } from './fixtures/referenceCharts';
 
 describe('StarCatalog', () => {
-  it('tracks current natal coverage separately from annual stars', () => {
-    expect(getNatalStarCount()).toBeGreaterThanOrEqual(106);
-    expect(getNatalStarCount()).toBeGreaterThanOrEqual(NATAL_STAR_TARGET);
+  it('tracks unique natal stars separately from annual stars and aliases', () => {
+    expect(getNatalStarCount()).toBe(NATAL_STAR_TARGET);
+  });
+
+  it('resolves Thien Rieu as an alias of Thien Dieu instead of a second star', () => {
+    expect(getStarDefinition('Thiên Riêu')).toBe(getStarDefinition('Thiên Diêu'));
+    expect(getNatalStarDefinitions().filter(star => star.name === 'Thiên Riêu')).toHaveLength(0);
   });
 
   it('has no duplicate star definitions', () => {

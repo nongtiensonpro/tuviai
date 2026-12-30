@@ -59,14 +59,16 @@ const TRANG_SINH_CYCLE_STARS = defineStars([
 const MONTH_DAY_HOUR_STARS = defineStars([
   'Thiên Hình', 'Thiên Diêu', 'Thiên Y', 'Thiên Giải', 'Địa Giải',
   'Tam Thai', 'Bát Tọa', 'Ân Quang', 'Thiên Quý', 'Thai Phụ', 'Phong Cáo',
-], 'month-day-hour', 'cat');
+], 'month-day-hour', 'cat').map(star => star.name === 'Thiên Diêu'
+  ? { ...star, aliases: ['Thiên Riêu'] }
+  : star);
 
 const YEAR_BRANCH_STARS = defineStars([
   'Đào Hoa', 'Hồng Loan', 'Thiên Hỷ', 'Cô Thần', 'Quả Tú', 'Kiếp Sát',
   'Hoa Cái', 'Phá Toái', 'Thiên Khốc', 'Thiên Hư', 'Long Trì',
   'Phượng Các', 'Giải Thần', 'Thiên Quan', 'Thiên Phúc', 'Lưu Hà',
   'Thiên Trù', 'Thiên Mã', 'Thiên Đức', 'Nguyệt Đức', 'Quốc Ấn',
-  'Đường Phù', 'Đẩu Quân', 'Thiên Vu', 'Thiên Riêu', 'Thiên Tài',
+  'Đường Phù', 'Đẩu Quân', 'Thiên Vu', 'Thiên Tài',
   'Thiên Thọ',
 ], 'year-branch', 'cat');
 
@@ -138,7 +140,8 @@ export const STAR_CATALOG: readonly StarDefinition[] = [
   ...MARKER_STARS,
 ];
 
-export const NATAL_STAR_TARGET = 121;
+// 120 sao bản mệnh riêng biệt; Thiên Riêu là alias của Thiên Diêu, không tính hai lần.
+export const NATAL_STAR_TARGET = 120;
 
 export function normalizeStarNameForCatalog(starName: string): string {
   return starName.trim();

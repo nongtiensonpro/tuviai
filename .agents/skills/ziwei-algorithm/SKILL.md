@@ -365,7 +365,9 @@ const KINH_DUONG: Record<TenCan, number> = {
   'Nhâm': 0,  // Tý
   'Quý': 1,   // Sửu
 };
-// Đà La = trước Kình Dương 1 cung: (kinhIdx - 1 + 12) % 12
+// Kình Đà giáp Lộc Tồn: Kình = locTonIdx + 1; Đà La = locTonIdx - 1.
+// Tương đương: Đà La = kinhIdx - 2 (mod 12), KHÔNG phải kinhIdx - 1.
+const daLaIdx = (locTonIdx - 1 + 12) % 12;
 ```
 
 ### Hỏa Tinh & Linh Tinh (theo Chi năm × Giờ sinh):
@@ -500,6 +502,17 @@ Mộ → Tuyệt → Thai → Dưỡng
 | Thiên Mã | Thân Tý Thìn→Dần; Tỵ Dậu Sửu→Thân; Hợi Mão Mùi→Tỵ; Dần Ngọ Tuất→Hợi |
 | Đào Hoa | Theo bảng Chi năm |
 | Cô Thần, Quả Tú | Theo bảng Chi năm |
+
+### Ân Quang & Thiên Quý (theo giờ và ngày sinh):
+
+```typescript
+const vanXuongIdx = (10 - hourChiIndex + 12) % 12;
+const vanKhucIdx = (4 + hourChiIndex) % 12;
+const anQuangIdx = mod12(vanXuongIdx + day - 2);
+const thienQuyIdx = mod12(vanKhucIdx - day + 2);
+```
+
+Bất biến kiểm tra: Quang–Quý đối xứng qua trục Sửu–Mùi, nên `thienQuyIdx = (2 - anQuangIdx + 12) % 12`. Tên chuẩn trên mệnh bàn là **Thiên Diêu**, còn **Thiên Riêu** chỉ là alias, không phải một sao thứ hai.
 
 ---
 
@@ -654,9 +667,9 @@ const dauQuanIdx = (yearChiIdx - month + 1 + hourChiIdx + 24) % 12;
 - **Thiên Vu**: Sao chủ về tâm linh, tín ngưỡng, di sản thừa kế.
   - **Công thức**: Khởi tại Thân (8) cho năm Tý, đếm thuận theo Địa Chi năm.
   - **TypeScript**: `const thienVuIdx = (8 + yearChiIdx) % 12;`
-- **Thiên Riêu (Thiên Diêu)**: Sao chủ về sự đào hoa, phong lưu, quyến rũ.
+- **Thiên Diêu (alias: Thiên Riêu)**: Cùng một sao chủ về đào hoa, phong lưu, quyến rũ; không được an thành hai phụ tinh riêng.
   - **Công thức**: Khởi tại Sửu (1) đếm thuận theo tháng sinh.
-  - **TypeScript**: `const thienRieuIdx = (1 + month - 1) % 12;`
+  - **TypeScript**: `const thienDieuIdx = (1 + month - 1) % 12;`
 
 ---
 

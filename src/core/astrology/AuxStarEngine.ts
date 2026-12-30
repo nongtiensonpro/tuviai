@@ -162,8 +162,8 @@ export function placeLucSatTinh(
   const kinhIdx = KINH_DUONG_BY_CAN[yearCan] ?? 6;
   placeAux(result, 'Kình Dương', kinhIdx, 'sha');
 
-  // Đà La: trước Kình Dương 1 cung
-  const daLaIdx = (kinhIdx - 1 + 12) % 12;
+  // Kình Đà giáp Lộc Tồn: Kình tiến 1 cung, Đà lùi 1 cung khỏi Lộc Tồn.
+  const daLaIdx = (LOC_TON_BY_CAN[yearCan] - 1 + 12) % 12;
   placeAux(result, 'Đà La', daLaIdx, 'sha');
 
   const hoaLinhStart = HOA_LINH_START_BY_YEAR_CHI[yearChiIndex];

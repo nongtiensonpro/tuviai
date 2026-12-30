@@ -22,11 +22,11 @@ function createBasePalaces(year: number) {
 describe('AuxStarEngine', () => {
   it('an Lộc Tồn đúng theo Thiên Can năm và giữ ổn định trục Lộc Tồn - Kình Dương - Đà La', () => {
     const expectations = [
-      { year: 1984, locTon: 2, kinh: 3, daLa: 2 }, // Giáp
-      { year: 1985, locTon: 3, kinh: 4, daLa: 3 }, // Ất
-      { year: 1986, locTon: 5, kinh: 6, daLa: 5 }, // Bính
-      { year: 1990, locTon: 8, kinh: 9, daLa: 8 }, // Canh
-      { year: 1993, locTon: 0, kinh: 1, daLa: 0 }, // Quý
+      { year: 1984, locTon: 2, kinh: 3, daLa: 1 }, // Giáp: Dần / Mão / Sửu
+      { year: 1985, locTon: 3, kinh: 4, daLa: 2 }, // Ất: Mão / Thìn / Dần
+      { year: 1986, locTon: 5, kinh: 6, daLa: 4 }, // Bính: Tỵ / Ngọ / Thìn
+      { year: 1990, locTon: 8, kinh: 9, daLa: 7 }, // Canh: Thân / Dậu / Mùi
+      { year: 1993, locTon: 0, kinh: 1, daLa: 11 }, // Quý: Tý / Sửu / Hợi
     ];
 
     expectations.forEach(({ year, locTon, kinh, daLa }) => {
@@ -162,7 +162,7 @@ describe('MinorStarEngine', () => {
 
     expect(chart.palaces.find(palace => palace.chi === 'Dậu')?.auxStars.some(star => star.name === 'Bát Tọa')).toBe(true);
     expect(chart.palaces.find(palace => palace.chi === 'Tuất')?.auxStars.some(star => star.name === 'Ân Quang')).toBe(true);
-    expect(chart.palaces.find(palace => palace.chi === 'Dần')?.auxStars.some(star => star.name === 'Thiên Quý')).toBe(true);
+    expect(chart.palaces.find(palace => palace.chi === 'Thìn')?.auxStars.some(star => star.name === 'Thiên Quý')).toBe(true);
     expect(chart.palaces.find(palace => palace.chi === 'Mão')?.auxStars.some(star => star.name === 'Thiên Quan')).toBe(true);
     expect(chart.palaces.find(palace => palace.chi === 'Mão')?.auxStars.some(star => star.name === 'Thiên Phúc')).toBe(true);
   });
@@ -172,6 +172,23 @@ describe('MinorStarEngine', () => {
 
     expect(chart.palaces.find(palace => palace.chi === 'Ngọ')?.auxStars.some(star => star.name === 'Hỏa Tinh')).toBe(true);
     expect(chart.palaces.find(palace => palace.chi === 'Thân')?.auxStars.some(star => star.name === 'Linh Tinh')).toBe(true);
+  });
+
+  it('case 27/09/1998 đặt Đà La và Thiên Quý tại Mệnh, không nhân đôi Thiên Diêu/Riêu', () => {
+    const chart = buildZiweiChart({ day: 27, month: 9, year: 1998, hour: 9 }, 'male');
+    const allAuxStars = chart.palaces.flatMap(palace => palace.auxStars);
+    const menh = chart.palaces.find(palace => palace.palaceName === 'Mệnh');
+    const phuMau = chart.palaces.find(palace => palace.palaceName === 'Phụ Mẫu');
+    const phuThe = chart.palaces.find(palace => palace.palaceName === 'Phu Thê');
+
+    expect(menh?.chi).toBe('Thìn');
+    expect(menh?.auxStars.map(star => star.name)).toEqual(expect.arrayContaining(['Đà La', 'Thiên Quý']));
+    expect(phuMau?.auxStars.some(star => star.name === 'Đà La')).toBe(false);
+    expect(phuThe?.auxStars.some(star => star.name === 'Thiên Quý')).toBe(false);
+    expect(allAuxStars.filter(star => star.name === 'Đà La')).toHaveLength(1);
+    expect(allAuxStars.filter(star => star.name === 'Thiên Quý')).toHaveLength(1);
+    expect(allAuxStars.filter(star => star.name === 'Thiên Diêu')).toHaveLength(1);
+    expect(allAuxStars.filter(star => star.name === 'Thiên Riêu')).toHaveLength(0);
   });
 
   it('khóa nhóm sao theo năm của case 27/09/1998', () => {
