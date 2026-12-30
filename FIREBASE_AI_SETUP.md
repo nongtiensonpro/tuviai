@@ -22,7 +22,7 @@ Sao chép `.env.example` thành `.env.local` (file này đã nằm trong `.gitig
 
 ```env
 PUBLIC_FIREBASE_APP_CHECK_SITE_KEY=site-key-công-khai-của-bạn
-PUBLIC_FIREBASE_AI_MODEL=gemini-2.5-flash
+PUBLIC_FIREBASE_AI_MODEL=gemini-3.5-flash-lite
 ```
 
 - `PUBLIC_FIREBASE_APP_CHECK_SITE_KEY` là **site key công khai**, không phải secret.
@@ -37,7 +37,7 @@ PUBLIC_FIREBASE_AI_MODEL=gemini-2.5-flash
 Trong GitHub repo → **Settings → Secrets and variables → Actions → Variables**, thêm:
 
 - `PUBLIC_FIREBASE_APP_CHECK_SITE_KEY`: site key reCAPTCHA Enterprise.
-- `PUBLIC_FIREBASE_AI_MODEL` (tùy chọn): mặc định `gemini-2.5-flash`.
+- `PUBLIC_FIREBASE_AI_MODEL` (tùy chọn): mặc định `gemini-3.5-flash-lite`.
 
 Workflow `.github/workflows/deploy.yml` đã truyền các biến này vào lúc build. Không cần đưa Gemini API Key vào GitHub Secrets.
 

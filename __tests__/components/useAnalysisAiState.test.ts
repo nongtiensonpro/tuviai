@@ -289,7 +289,7 @@ describe('useAnalysisAiState', () => {
     expect(latestResult?.isAiReady).toBe(true);
     expect(latestResult?.hostedAvailable).toBe(true);
     expect(latestResult?.apiKey).toBe('');
-    expect(latestResult?.activeModel).toBe('gemini-2.5-flash');
+    expect(latestResult?.activeModel).toBe('gemini-3.5-flash-lite');
 
     await act(async () => {
       await latestResult?.handleAnalyze();
@@ -303,7 +303,7 @@ describe('useAnalysisAiState', () => {
 
     expect(mockHostedAnalyze).toHaveBeenCalledTimes(1);
     expect(mockHostedAnalyze.mock.calls[0]?.[0]).toBe(chart);
-    expect(mockHostedAnalyze.mock.calls[0]?.[3]).toBe('gemini-2.5-flash');
+    expect(mockHostedAnalyze.mock.calls[0]?.[3]).toBe('gemini-3.5-flash-lite');
     expect(mockAnalyzeChartJSON).not.toHaveBeenCalled();
   });
 
@@ -349,7 +349,7 @@ describe('useAnalysisAiState', () => {
     expect(latestResult?.isHostedMode).toBe(true);
     expect(latestResult?.isAiReady).toBe(true);
     expect(latestResult?.errorState).toBeNull();
-    expect(latestResult?.activeModel).toBe('gemini-2.5-flash');
+    expect(latestResult?.activeModel).toBe('gemini-3.5-flash-lite');
   });
 
   it('treats App Check failures as hosted limits instead of invalid BYOK keys', async () => {

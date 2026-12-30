@@ -58,7 +58,7 @@ export const IS_FIREBASE_APP_CHECK_CONFIGURED = Boolean(FIREBASE_APP_CHECK_SITE_
 export const FIREBASE_APP_CHECK_DEBUG_TOKEN = readCompiledString(compiledDebugToken);
 
 /** Model ổn định, tiết kiệm quota cho chế độ miễn phí. */
-export const HOSTED_GEMINI_MODEL = readCompiledString(compiledAiModel) || 'gemini-2.5-flash';
+export const HOSTED_GEMINI_MODEL = readCompiledString(compiledAiModel) || 'gemini-3.5-flash-lite';
 
 export const IS_DEV_BUILD = typeof __APP_DEV__ === 'boolean' ? __APP_DEV__ : false;
 
