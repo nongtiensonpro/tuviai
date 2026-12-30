@@ -16,10 +16,24 @@ interface AnalysisStatusStackProps {
   loadingHint: string;
   onRetryAnalyze: () => void;
   onRetryAnalyzeWithSuggestedModel: () => void;
+  isHostedLimitReached: boolean;
+  onUseOwnKey: () => void;
+  onDismissError: () => void;
 }
 
 function formatFocusLabel(focusArea: string): string {
   return focusArea === 'overall' ? 'tổng quan' : `cung ${focusArea}`;
+}
+
+function getHostedLimitTitle(errorCode: string): string {
+  switch (errorCode) {
+    case 'quota_exceeded':
+      return 'Lượt luận giải miễn phí đã tạm hết';
+    case 'rate_limited':
+      return 'Dịch vụ miễn phí đang giới hạn tốc độ';
+    default:
+      return 'Dịch vụ AI miễn phí chưa sẵn sàng';
+  }
 }
 
 export const AnalysisStatusStack: React.FC<AnalysisStatusStackProps> = ({
@@ -36,17 +50,52 @@ export const AnalysisStatusStack: React.FC<AnalysisStatusStackProps> = ({
   loadingHint,
   onRetryAnalyze,
   onRetryAnalyzeWithSuggestedModel,
+  isHostedLimitReached,
+  onUseOwnKey,
+  onDismissError,
 }) => (
   <div className="analysis-status-stack">
     {errorState ? (
       <div className="alert alert-error" role="alert">
         <Icon name="alert" size={18} />
         <div className="min-w-0 flex-1">
-          <p className="m-0 font-semibold">Chưa thể hoàn tất yêu cầu</p>
+          <p className="m-0 font-semibold">
+            {isHostedLimitReached
+              ? getHostedLimitTitle(errorState.code)
+              : 'Chưa thể hoàn tất yêu cầu'}
+          </p>
           <p className="mt-1 mb-0">{errorState.message}</p>
           <p className="mt-1 mb-0 text-xs opacity-80">{errorState.suggestion}</p>
 
-          {errorState.retryable && lastFailureScope === 'analysis' && (
+          {isHostedLimitReached ? (
+            <div className="alert-actions">
+              <button
+                type="button"
+                onClick={onUseOwnKey}
+                className="btn btn-primary btn-sm"
+              >
+                Dùng API Key của tôi
+              </button>
+              {lastFailureScope === 'analysis' && (
+                <button
+                  type="button"
+                  onClick={onRetryAnalyze}
+                  disabled={isLoading}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Thử lại
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onDismissError}
+                disabled={isLoading}
+                className="btn btn-ghost btn-sm"
+              >
+                Để sau
+              </button>
+            </div>
+          ) : errorState.retryable && lastFailureScope === 'analysis' ? (
             <div className="alert-actions">
               <button
                 type="button"
@@ -67,7 +116,7 @@ export const AnalysisStatusStack: React.FC<AnalysisStatusStackProps> = ({
                 </button>
               )}
             </div>
-          )}
+          ) : null}
 
           <details className="tech-details">
             <summary>Chi tiết kỹ thuật</summary>

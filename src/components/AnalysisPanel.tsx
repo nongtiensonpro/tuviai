@@ -30,6 +30,11 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
     apiKey,
     selectedModel,
     activeModel,
+    aiProvider,
+    isHostedMode,
+    isAiReady,
+    hostedAvailable,
+    isHostedLimitReached,
     isLoading,
     analysisResult,
     currentThread,
@@ -60,6 +65,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
     retryLastMessageWithSuggestedModel,
     handleKeyReady,
     handleLockKey,
+    handleUseOwnKey,
+    handleUseHosted,
+    handleDismissError,
     suggestedRecoveryModel,
     lastFailureScope,
   } = useAnalysisAiState({
@@ -87,13 +95,29 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
           activeModelLatencyText={activeModelLatencyText}
           visiblePalaceFocus={visiblePalaceFocus}
           apiKey={apiKey}
+          isAiReady={isAiReady}
+          isHostedMode={isHostedMode}
           currentThread={currentThread}
           onResetThread={() => setConfirmAction('reset')}
           onLockKey={() => setConfirmAction('lock')}
         />
 
-        {!apiKey ? (
+        {!isAiReady ? (
           <div className="surface-subtle p-5 sm:p-6">
+            {hostedAvailable && aiProvider !== 'hosted' && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[rgba(255,248,232,0.02)] px-4 py-3">
+                <p className="m-0 text-sm text-[var(--color-text-muted)]">
+                  Bạn muốn tiếp tục không cần nhập key?
+                </p>
+                <button
+                  type="button"
+                  onClick={handleUseHosted}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Dùng lượt miễn phí
+                </button>
+              </div>
+            )}
             <Suspense fallback={<div className="loading-inline mx-0 max-w-none">Đang chuẩn bị biểu mẫu kết nối AI...</div>}>
               <ApiKeySetup onKeyReady={handleKeyReady} />
             </Suspense>
@@ -139,6 +163,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
               loadingHint={loadingHint}
               onRetryAnalyze={retryAnalyze}
               onRetryAnalyzeWithSuggestedModel={retryAnalyzeWithSuggestedModel}
+              isHostedLimitReached={isHostedLimitReached}
+              onUseOwnKey={handleUseOwnKey}
+              onDismissError={handleDismissError}
             />
 
             {analysisResult && (

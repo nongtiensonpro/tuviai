@@ -9,11 +9,20 @@ import { useAnalysisAiState } from '@components/useAnalysisAiState';
 
 const mockAnalyzeChartJSON = jest.fn();
 const mockCreateChatSession = jest.fn();
+const mockHostedAnalyze = jest.fn();
+const mockHostedCreateChatSession = jest.fn();
 
 jest.mock('../../src/services/GeminiService', () => ({
   GeminiService: {
     analyzeChartJSON: (...args: unknown[]) => mockAnalyzeChartJSON(...args),
     createChatSession: (...args: unknown[]) => mockCreateChatSession(...args),
+  },
+}));
+
+jest.mock('../../src/services/FirebaseAiService', () => ({
+  FirebaseAiService: {
+    analyzeChartJSON: (...args: unknown[]) => mockHostedAnalyze(...args),
+    createChatSession: (...args: unknown[]) => mockHostedCreateChatSession(...args),
   },
 }));
 
@@ -70,6 +79,11 @@ describe('useAnalysisAiState', () => {
     sessionStorage.clear();
     mockAnalyzeChartJSON.mockReset();
     mockCreateChatSession.mockReset();
+    mockHostedAnalyze.mockReset();
+    mockHostedCreateChatSession.mockReset();
+    mockHostedCreateChatSession.mockReturnValue({
+      sendMessage: jest.fn(),
+    });
   });
 
   afterEach(async () => {
@@ -255,5 +269,118 @@ describe('useAnalysisAiState', () => {
 
     const savedThread = AnalysisThreadService.loadThread(chart, 'overall');
     expect(savedThread?.analysis.summary).toBe('summary');
+  });
+
+  it('runs hosted Firebase analysis without requiring an API key', async () => {
+    mockHostedAnalyze.mockResolvedValue({
+      summary: 'hosted summary',
+      palace_analysis: 'hosted analysis',
+      key_points: ['a'],
+      karmic_interactions: ['b'],
+      referenced_palaces: ['Mệnh'],
+      sihua_triggers: 'c',
+      modern_advice: 'd',
+      follow_up_suggestions: ['e'],
+    });
+
+    await renderHarness();
+
+    expect(latestResult?.isHostedMode).toBe(true);
+    expect(latestResult?.isAiReady).toBe(true);
+    expect(latestResult?.hostedAvailable).toBe(true);
+    expect(latestResult?.apiKey).toBe('');
+    expect(latestResult?.activeModel).toBe('gemini-2.5-flash');
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.analysisResult?.summary).toBe('hosted summary');
+      expect(latestResult?.errorState).toBeNull();
+    });
+
+    expect(mockHostedAnalyze).toHaveBeenCalledTimes(1);
+    expect(mockHostedAnalyze.mock.calls[0]?.[0]).toBe(chart);
+    expect(mockHostedAnalyze.mock.calls[0]?.[3]).toBe('gemini-2.5-flash');
+    expect(mockAnalyzeChartJSON).not.toHaveBeenCalled();
+  });
+
+  it('offers BYOK after hosted quota is exhausted and can switch back to hosted mode', async () => {
+    mockHostedAnalyze.mockRejectedValue({
+      code: 'quota_exceeded',
+      message: 'Quota exceeded',
+      retryable: false,
+      suggestedAction: 'wait or use own key',
+    });
+
+    await renderHarness();
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.errorState?.code).toBe('quota_exceeded');
+      expect(latestResult?.isHostedLimitReached).toBe(true);
+    });
+
+    expect(latestResult?.errorState?.message).toContain('Lượt luận giải miễn phí');
+    expect(latestResult?.suggestedRecoveryModel).toBeNull();
+
+    await act(async () => {
+      latestResult?.handleUseOwnKey();
+      await flushPromises();
+    });
+
+    expect(latestResult?.isHostedMode).toBe(false);
+    expect(latestResult?.isAiReady).toBe(false);
+    expect(latestResult?.apiKey).toBe('');
+    expect(latestResult?.errorState).toBeNull();
+    expect(latestResult?.activeModel).toBe('gemini-3.1-pro-preview');
+
+    await act(async () => {
+      latestResult?.handleUseHosted();
+      await flushPromises();
+    });
+
+    expect(latestResult?.isHostedMode).toBe(true);
+    expect(latestResult?.isAiReady).toBe(true);
+    expect(latestResult?.errorState).toBeNull();
+    expect(latestResult?.activeModel).toBe('gemini-2.5-flash');
+  });
+
+  it('treats App Check failures as hosted limits instead of invalid BYOK keys', async () => {
+    mockHostedAnalyze.mockRejectedValue({
+      code: 'app_check_failed',
+      message: 'Firebase App Check token is invalid',
+      retryable: false,
+      suggestedAction: 'retry or use own key',
+    });
+
+    await renderHarness();
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.errorState?.code).toBe('app_check_failed');
+      expect(latestResult?.isHostedLimitReached).toBe(true);
+    });
+
+    expect(latestResult?.suggestedRecoveryModel).toBeNull();
+    expect(latestResult?.errorState?.message).toContain('Chưa thể xác minh phiên truy cập');
+
+    await act(async () => {
+      latestResult?.handleDismissError();
+      await flushPromises();
+    });
+
+    expect(latestResult?.errorState).toBeNull();
+    expect(latestResult?.isHostedLimitReached).toBe(false);
   });
 });

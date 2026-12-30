@@ -207,8 +207,8 @@ export const AstroApp: React.FC = () => {
                     Cần góc nhìn sâu hơn?
                   </h3>
                   <p className="section-desc">
-                    Mở phần luận giải để xem tổng quan hoặc đào sâu cung đang chọn.
-                    Bạn chỉ cần API Key riêng và có thể khóa lại bất cứ lúc nào.
+                    Bắt đầu miễn phí, không cần nhập key. Nếu hết lượt miễn phí,
+                    bạn có thể chờ lượt mới hoặc dùng API Key riêng để tiếp tục ngay.
                   </p>
                 </div>
                 <button

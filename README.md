@@ -37,8 +37,9 @@ Mục tiêu dài hạn của dự án không chỉ là “xem được lá số�
 
 ### AI Integration
 
-- [`@google/genai`](https://www.npmjs.com/package/@google/genai) cho phần phân tích và luận giải
-- mô hình BYOK, người dùng tự cung cấp API key của riêng họ
+- mặc định dùng **Firebase AI Logic** để cung cấp lượt luận giải Gemini miễn phí mà người dùng không cần nhập key
+- vẫn hỗ trợ **BYOK (Bring Your Own Key)** với Gemini API hoặc AgentRouter khi hết lượt miễn phí
+- xem hướng dẫn cấu hình App Check, Anonymous Auth và quota tại [`FIREBASE_AI_SETUP.md`](./FIREBASE_AI_SETUP.md)
 
 ### Test
 

@@ -13,6 +13,8 @@ const FAILURE_WEIGHTS: Record<AiErrorCode, number> = {
   invalid_json: 2,
   user_cancelled: 0,
   content_blocked: 3,
+  app_check_failed: 4,
+  hosted_unavailable: 4,
   unknown: 3,
 };
 

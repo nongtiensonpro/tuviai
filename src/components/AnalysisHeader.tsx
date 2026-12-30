@@ -9,6 +9,8 @@ interface AnalysisHeaderProps {
   activeModelLatencyText: string;
   visiblePalaceFocus?: PalaceName;
   apiKey: string;
+  isAiReady: boolean;
+  isHostedMode: boolean;
   currentThread: AnalysisThread | null;
   onResetThread: () => void;
   onLockKey: () => void;
@@ -21,6 +23,8 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({
   activeModelLatencyText,
   visiblePalaceFocus,
   apiKey,
+  isAiReady,
+  isHostedMode,
   currentThread,
   onResetThread,
   onLockKey,
@@ -31,7 +35,8 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({
       <h2 className="analysis-title">Luận giải AI</h2>
 
       <div className="analysis-header-meta">
-        <span className="badge badge-gold">{activeModel}</span>
+        {isHostedMode && <span className="badge badge-gold">Miễn phí</span>}
+        <span className="badge">{activeModel}</span>
         {visiblePalaceFocus && (
           <span className="badge badge-info">Đang xem: Cung {visiblePalaceFocus}</span>
         )}
@@ -40,7 +45,7 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({
         )}
       </div>
 
-      {apiKey && (
+      {isAiReady && (
         <details className="tech-details">
           <summary>Thông tin kỹ thuật</summary>
           <p>{activeModelHealthText}. {activeModelLatencyText}</p>
@@ -49,7 +54,7 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({
     </div>
 
     <div className="analysis-actions">
-      {apiKey && currentThread && currentThread.turns.length > 0 && (
+      {isAiReady && currentThread && currentThread.turns.length > 0 && (
         <button
           type="button"
           onClick={onResetThread}
@@ -60,7 +65,7 @@ export const AnalysisHeader: React.FC<AnalysisHeaderProps> = ({
           Mạch mới
         </button>
       )}
-      {apiKey && (
+      {!isHostedMode && apiKey && (
         <button
           type="button"
           onClick={onLockKey}

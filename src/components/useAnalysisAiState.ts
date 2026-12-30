@@ -9,13 +9,17 @@ import type {
   PalaceName,
   ZiweiChart,
 } from '../core/types/ZiweiTypes';
+import { HOSTED_GEMINI_MODEL, IS_FIREBASE_HOSTED_CONFIGURED } from '../config/firebase';
 import { AiTelemetryService } from '../services/AiTelemetryService';
 import type { GeminiChatSession } from '../services/GeminiService';
 import type { AgentRouterChatSession } from '../services/AgentRouterService';
 import type { StructuredAiResponse } from '../services/PromptBuilder';
 import { AnalysisThreadService } from '../services/AnalysisThreadService';
 
-export type AiProvider = 'gemini' | 'agentrouter';
+export type AiProvider = 'hosted' | 'gemini' | 'agentrouter';
+
+const INITIAL_AI_PROVIDER: AiProvider = IS_FIREBASE_HOSTED_CONFIGURED ? 'hosted' : 'gemini';
+const INITIAL_AI_MODEL = IS_FIREBASE_HOSTED_CONFIGURED ? HOSTED_GEMINI_MODEL : 'gemini-3.1-pro-preview';
 
 type AnalysisStreamPhase = 'idle' | 'requesting' | 'receiving' | 'retrying';
 
@@ -60,6 +64,10 @@ interface UseAnalysisAiStateResult {
   selectedModel: string;
   activeModel: string;
   aiProvider: AiProvider;
+  isHostedMode: boolean;
+  isAiReady: boolean;
+  hostedAvailable: boolean;
+  isHostedLimitReached: boolean;
   isLoading: boolean;
   analysisResult: StructuredAiResponse | null;
   currentThread: AnalysisThread | null;
@@ -95,6 +103,26 @@ interface UseAnalysisAiStateResult {
   retryLastMessageWithSuggestedModel: () => Promise<void>;
   handleKeyReady: (key: string, model: string, provider?: AiProvider) => void;
   handleLockKey: () => void;
+  handleUseOwnKey: () => void;
+  handleUseHosted: () => void;
+  handleDismissError: () => void;
+}
+
+const HOSTED_LIMIT_ERROR_CODES: AiErrorCode[] = [
+  'quota_exceeded',
+  'rate_limited',
+  'app_check_failed',
+  'hosted_unavailable',
+  'invalid_api_key',
+];
+
+let firebaseAiServiceModulePromise: Promise<typeof import('../services/FirebaseAiService')> | null = null;
+
+function loadFirebaseAiServiceModule(): Promise<typeof import('../services/FirebaseAiService')> {
+  if (!firebaseAiServiceModulePromise) {
+    firebaseAiServiceModulePromise = import('../services/FirebaseAiService');
+  }
+  return firebaseAiServiceModulePromise;
 }
 
 const IDLE_STREAM_STATUS: AnalysisStreamStatus = {
@@ -183,6 +211,8 @@ function toUiErrorState(error: unknown, fallbackMessage: string): UiErrorState {
       quota_exceeded: 'API Key hiện tại đã chạm hạn mức sử dụng.',
       invalid_api_key: 'API Key hiện tại chưa dùng được cho yêu cầu này.',
       content_blocked: 'Yêu cầu bị chặn do chính sách nội dung hoặc giới hạn tài khoản của AgentRouter.',
+      app_check_failed: 'Chưa xác minh được ứng dụng với Firebase App Check.',
+      hosted_unavailable: 'Dịch vụ Gemini miễn phí tạm thời chưa sẵn sàng.',
     };
 
     const friendlySuggestionByCode: Partial<Record<AiErrorCode, string>> = {
@@ -195,6 +225,8 @@ function toUiErrorState(error: unknown, fallbackMessage: string): UiErrorState {
       quota_exceeded: 'Hãy dùng API Key khác hoặc chờ hạn mức được làm mới rồi thử lại.',
       invalid_api_key: 'Hãy kiểm tra lại API Key hoặc mở khóa lại bằng key khác.',
       content_blocked: 'Vui lòng kiểm tra lại số dư/gói tài khoản trên AgentRouter Console, hoặc thử chuyển sang mô hình khác như DeepSeek Chat hay GPT-4o Mini.',
+      app_check_failed: 'Bạn có thể thử lại sau, hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
+      hosted_unavailable: 'Bạn có thể thử lại sau, hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
     };
 
     const friendlyMessage = friendlyMessageByCode[error.code] ?? error.message;
@@ -226,6 +258,37 @@ function toUiErrorState(error: unknown, fallbackMessage: string): UiErrorState {
     retryable: false,
     code: 'unknown',
   };
+}
+
+function toHostedUiError(error: UiErrorState): UiErrorState {
+  switch (error.code) {
+    case 'quota_exceeded':
+      return {
+        ...error,
+        message: 'Lượt luận giải miễn phí đã tạm hết.',
+        suggestion: 'Bạn có thể chờ lượt miễn phí mới, hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
+      };
+    case 'rate_limited':
+      return {
+        ...error,
+        message: 'Dịch vụ AI miễn phí đang giới hạn tốc độ trong ít giây.',
+        suggestion: 'Bạn có thể thử lại sau, hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
+      };
+    case 'app_check_failed':
+      return {
+        ...error,
+        message: 'Chưa thể xác minh phiên truy cập cho dịch vụ AI miễn phí.',
+        suggestion: 'Bạn có thể thử lại, hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
+      };
+    case 'hosted_unavailable':
+      return {
+        ...error,
+        message: 'Dịch vụ AI miễn phí tạm thời chưa sẵn sàng.',
+        suggestion: 'Bạn có thể chờ một chút rồi thử lại, hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
+      };
+    default:
+      return error;
+  }
 }
 
 function formatRetryDelay(ms: number): string {
@@ -271,9 +334,9 @@ export function useAnalysisAiState({
   onNavigateFocus,
 }: UseAnalysisAiStateParams): UseAnalysisAiStateResult {
   const [apiKey, setApiKey] = useState<string>('');
-  const [selectedModel, setSelectedModel] = useState<string>('gemini-3.1-pro-preview');
-  const [activeModel, setActiveModel] = useState<string>('gemini-3.1-pro-preview');
-  const [aiProvider, setAiProvider] = useState<AiProvider>('gemini');
+  const [selectedModel, setSelectedModel] = useState<string>(INITIAL_AI_MODEL);
+  const [activeModel, setActiveModel] = useState<string>(INITIAL_AI_MODEL);
+  const [aiProvider, setAiProvider] = useState<AiProvider>(INITIAL_AI_PROVIDER);
   const [isLoading, setIsLoading] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<StructuredAiResponse | null>(null);
   const [currentThread, setCurrentThread] = useState<AnalysisThread | null>(null);
@@ -283,7 +346,7 @@ export function useAnalysisAiState({
   const [suggestedRecoveryModel, setSuggestedRecoveryModel] = useState<string | null>(null);
   const [lastFailureScope, setLastFailureScope] = useState<'analysis' | 'chat' | null>(null);
   const [isShowingLastGoodResult, setIsShowingLastGoodResult] = useState(false);
-  const [activeModelHealth, setActiveModelHealth] = useState<AiModelHealthSnapshot>(() => AiTelemetryService.getSnapshot('gemini-3.1-pro-preview'));
+  const [activeModelHealth, setActiveModelHealth] = useState<AiModelHealthSnapshot>(() => AiTelemetryService.getSnapshot(INITIAL_AI_MODEL));
   const [question, setQuestion] = useState<string>('');
   const [pendingChatMessage, setPendingChatMessage] = useState<string | null>(null);
   const [pendingChatStartedAt, setPendingChatStartedAt] = useState<number | null>(null);
@@ -302,6 +365,10 @@ export function useAnalysisAiState({
   const visiblePalaceFocus = currentThread && currentThread.focusArea !== 'overall'
     ? currentThread.focusArea
     : targetPalaceName;
+  const isHostedMode = aiProvider === 'hosted';
+  const isAiReady = isHostedMode ? IS_FIREBASE_HOSTED_CONFIGURED : Boolean(apiKey);
+  const isHostedLimitReached = isHostedMode
+    && Boolean(errorState && HOSTED_LIMIT_ERROR_CODES.includes(errorState.code));
 
   const syncThreadState = (thread: AnalysisThread | null) => {
     setCurrentThread(thread);
@@ -386,7 +453,7 @@ export function useAnalysisAiState({
   }, [pendingChatStartedAt]);
 
   useEffect(() => {
-    if (!apiKey || !hasAnalysisResult) {
+    if (!isAiReady || !hasAnalysisResult) {
       setCurrentChatSession(null);
       return;
     }
@@ -394,7 +461,20 @@ export function useAnalysisAiState({
     let cancelled = false;
     setCurrentChatSession(null);
 
-    if (aiProvider === 'gemini') {
+    if (aiProvider === 'hosted') {
+      void loadFirebaseAiServiceModule()
+        .then(({ FirebaseAiService }) => {
+          if (cancelled) {
+            return;
+          }
+          setCurrentChatSession(FirebaseAiService.createChatSession(activeModel));
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCurrentChatSession(null);
+          }
+        });
+    } else if (aiProvider === 'gemini') {
       void loadGeminiServiceModule()
         .then(({ GeminiService }) => {
           if (cancelled) {
@@ -425,7 +505,7 @@ export function useAnalysisAiState({
     return () => {
       cancelled = true;
     };
-  }, [apiKey, activeModel, hasAnalysisResult, aiProvider]);
+  }, [apiKey, activeModel, hasAnalysisResult, aiProvider, isAiReady]);
 
   useEffect(() => () => {
     analyzeRequestIdRef.current += 1;
@@ -443,7 +523,7 @@ export function useAnalysisAiState({
   };
 
   const analyzeWithModel = async (modelName: string, specificPalace?: PalaceName) => {
-    if (!apiKey) {
+    if (!isAiReady) {
       setErrorState({
         message: 'Vui lòng mở khóa API key trước.',
         suggestion: 'Sau khi mở khóa, bạn có thể chạy lại phân tích ngay.',
@@ -485,8 +565,58 @@ export function useAnalysisAiState({
     try {
       let response;
       const startedAt = Date.now();
-      
-      if (aiProvider === 'gemini') {
+      const requestOptions = {
+        abortSignal: abortController.signal,
+        onStreamEvent: (event: { receivedChars: number; receivedChunks: number }) => {
+          if (analyzeRequestIdRef.current !== requestId) {
+            return;
+          }
+
+          scheduleStreamStatus({
+            phase: 'receiving',
+            focusArea,
+            receivedChars: event.receivedChars,
+            receivedChunks: event.receivedChunks,
+            attemptNumber: activeAttemptRef.current.attemptNumber,
+            maxAttempts: activeAttemptRef.current.maxAttempts,
+            retryAfterMs: 0,
+            retryCode: null,
+          });
+        },
+        onRetryAttempt: (attempt: AiRetryAttempt) => {
+          if (analyzeRequestIdRef.current !== requestId) {
+            return;
+          }
+
+          commitStreamStatus({
+            phase: 'retrying',
+            focusArea,
+            receivedChars: 0,
+            receivedChunks: 0,
+            attemptNumber: attempt.attemptNumber,
+            maxAttempts: attempt.maxAttempts,
+            retryAfterMs: attempt.retryAfterMs,
+            retryCode: attempt.code,
+          });
+          activeAttemptRef.current = {
+            attemptNumber: attempt.attemptNumber,
+            maxAttempts: attempt.maxAttempts,
+          };
+        },
+      };
+
+      if (aiProvider === 'hosted') {
+        const { FirebaseAiService } = await loadFirebaseAiServiceModule();
+        activeAttemptRef.current = { attemptNumber: 1, maxAttempts: 3 };
+        response = await FirebaseAiService.analyzeChartJSON(
+          chart,
+          specificPalace,
+          undefined,
+          modelName,
+          bridgeContext,
+          requestOptions,
+        );
+      } else if (aiProvider === 'gemini') {
         const { GeminiService } = await loadGeminiServiceModule();
         activeAttemptRef.current = { attemptNumber: 1, maxAttempts: 3 };
         response = await GeminiService.analyzeChartJSON(
@@ -496,45 +626,7 @@ export function useAnalysisAiState({
           undefined,
           modelName,
           bridgeContext,
-          {
-            abortSignal: abortController.signal,
-            onStreamEvent: (event) => {
-              if (analyzeRequestIdRef.current !== requestId) {
-                return;
-              }
-
-              scheduleStreamStatus({
-                phase: 'receiving',
-                focusArea,
-                receivedChars: event.receivedChars,
-                receivedChunks: event.receivedChunks,
-                attemptNumber: activeAttemptRef.current.attemptNumber,
-                maxAttempts: activeAttemptRef.current.maxAttempts,
-                retryAfterMs: 0,
-                retryCode: null,
-              });
-            },
-            onRetryAttempt: (attempt: AiRetryAttempt) => {
-              if (analyzeRequestIdRef.current !== requestId) {
-                return;
-              }
-
-              commitStreamStatus({
-                phase: 'retrying',
-                focusArea,
-                receivedChars: 0,
-                receivedChunks: 0,
-                attemptNumber: attempt.attemptNumber,
-                maxAttempts: attempt.maxAttempts,
-                retryAfterMs: attempt.retryAfterMs,
-                retryCode: attempt.code,
-              });
-              activeAttemptRef.current = {
-                attemptNumber: attempt.attemptNumber,
-                maxAttempts: attempt.maxAttempts,
-              };
-            },
-          },
+          requestOptions,
         );
       } else {
         const { AgentRouterService } = await loadAgentRouterServiceModule();
@@ -546,45 +638,7 @@ export function useAnalysisAiState({
           undefined,
           modelName,
           bridgeContext,
-          {
-            abortSignal: abortController.signal,
-            onStreamEvent: (event) => {
-              if (analyzeRequestIdRef.current !== requestId) {
-                return;
-              }
-
-              scheduleStreamStatus({
-                phase: 'receiving',
-                focusArea,
-                receivedChars: event.receivedChars,
-                receivedChunks: event.receivedChunks,
-                attemptNumber: activeAttemptRef.current.attemptNumber,
-                maxAttempts: activeAttemptRef.current.maxAttempts,
-                retryAfterMs: 0,
-                retryCode: null,
-              });
-            },
-            onRetryAttempt: (attempt: AiRetryAttempt) => {
-              if (analyzeRequestIdRef.current !== requestId) {
-                return;
-              }
-
-              commitStreamStatus({
-                phase: 'retrying',
-                focusArea,
-                receivedChars: 0,
-                receivedChunks: 0,
-                attemptNumber: attempt.attemptNumber,
-                maxAttempts: attempt.maxAttempts,
-                retryAfterMs: attempt.retryAfterMs,
-                retryCode: attempt.code,
-              });
-              activeAttemptRef.current = {
-                attemptNumber: attempt.attemptNumber,
-                maxAttempts: attempt.maxAttempts,
-              };
-            },
-          },
+          requestOptions,
         );
       }
 
@@ -617,8 +671,9 @@ export function useAnalysisAiState({
         return;
       }
 
-      const nextError = toUiErrorState(err, 'Lỗi khi gọi AI.');
-      const backupModel = shouldTryFallbackModel(nextError.code)
+      const baseError = toUiErrorState(err, 'Lỗi khi gọi AI.');
+      const nextError = aiProvider === 'hosted' ? toHostedUiError(baseError) : baseError;
+      const backupModel = aiProvider !== 'hosted' && shouldTryFallbackModel(nextError.code)
         ? getFallbackModels(selectedModel, modelName, aiProvider)[0] ?? null
         : null;
       setSuggestedRecoveryModel(backupModel);
@@ -644,7 +699,7 @@ export function useAnalysisAiState({
   };
 
   useEffect(() => {
-    if (!apiKey) {
+    if (!isAiReady) {
       return;
     }
 
@@ -658,7 +713,7 @@ export function useAnalysisAiState({
     if (targetPalaceName) {
       void handleAnalyze(targetPalaceName);
     }
-  }, [targetPalaceName, apiKey, chart]);
+  }, [targetPalaceName, apiKey, isAiReady, chart, aiProvider]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -700,7 +755,12 @@ export function useAnalysisAiState({
       });
 
       let session;
-      if (aiProvider === 'gemini') {
+      if (aiProvider === 'hosted') {
+        const { FirebaseAiService } = await loadFirebaseAiServiceModule();
+        session = modelName === activeModel && currentChatSession
+          ? currentChatSession
+          : FirebaseAiService.createChatSession(modelName);
+      } else if (aiProvider === 'gemini') {
         const { GeminiService } = await loadGeminiServiceModule();
         session = modelName === activeModel && currentChatSession
           ? currentChatSession
@@ -726,8 +786,9 @@ export function useAnalysisAiState({
       lastFailedUserMessageRef.current = null;
       setPendingChatMessage(null);
     } catch (err: unknown) {
-      const nextError = toUiErrorState(err, 'Lỗi khi gửi tin nhắn.');
-      const backupModel = shouldTryFallbackModel(nextError.code)
+      const baseError = toUiErrorState(err, 'Lỗi khi gửi tin nhắn.');
+      const nextError = aiProvider === 'hosted' ? toHostedUiError(baseError) : baseError;
+      const backupModel = aiProvider !== 'hosted' && shouldTryFallbackModel(nextError.code)
         ? getFallbackModels(selectedModel, modelName, aiProvider)[0] ?? null
         : null;
       setSuggestedRecoveryModel(backupModel);
@@ -802,6 +863,10 @@ export function useAnalysisAiState({
     selectedModel,
     activeModel,
     aiProvider,
+    isHostedMode,
+    isAiReady,
+    hostedAvailable: IS_FIREBASE_HOSTED_CONFIGURED,
+    isHostedLimitReached,
     isLoading,
     analysisResult,
     currentThread,
@@ -853,7 +918,8 @@ export function useAnalysisAiState({
       setApiKey(key);
       setSelectedModel(model);
       setActiveModel(model);
-      setAiProvider(provider);
+      setAiProvider(provider === 'hosted' ? 'gemini' : provider);
+      setErrorState(null);
       setFallbackState(null);
       setIsShowingLastGoodResult(false);
       setLastFailureScope(null);
@@ -870,6 +936,46 @@ export function useAnalysisAiState({
       setQuestion('');
       setPendingChatMessage(null);
       setPendingChatStartedAt(null);
+    },
+    handleUseOwnKey: () => {
+      cancelActiveAnalysis();
+      cancelActiveChatRequest();
+      setApiKey('');
+      setAiProvider('gemini');
+      setSelectedModel('gemini-3.1-pro-preview');
+      setActiveModel('gemini-3.1-pro-preview');
+      setCurrentChatSession(null);
+      setErrorState(null);
+      setFallbackState(null);
+      setIsShowingLastGoodResult(false);
+      setLastFailureScope(null);
+      setSuggestedRecoveryModel(null);
+      setPendingChatMessage(null);
+      setPendingChatStartedAt(null);
+    },
+    handleUseHosted: () => {
+      if (!IS_FIREBASE_HOSTED_CONFIGURED) {
+        return;
+      }
+      cancelActiveAnalysis();
+      cancelActiveChatRequest();
+      setApiKey('');
+      setAiProvider('hosted');
+      setSelectedModel(HOSTED_GEMINI_MODEL);
+      setActiveModel(HOSTED_GEMINI_MODEL);
+      setCurrentChatSession(null);
+      setErrorState(null);
+      setFallbackState(null);
+      setIsShowingLastGoodResult(false);
+      setLastFailureScope(null);
+      setSuggestedRecoveryModel(null);
+      setPendingChatMessage(null);
+      setPendingChatStartedAt(null);
+    },
+    handleDismissError: () => {
+      setErrorState(null);
+      setLastFailureScope(null);
+      setSuggestedRecoveryModel(null);
     },
   };
 }

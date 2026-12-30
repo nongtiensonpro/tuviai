@@ -225,6 +225,16 @@ function createAgentRouterServiceError(
       retryable: false,
       suggestedAction: 'Vui lòng kiểm tra lại gói tài khoản/số dư trên AgentRouter Console, hoặc thử chuyển sang mô hình khác (ví dụ: deepseek/deepseek-chat hoặc openai/gpt-4o-mini).',
     },
+    app_check_failed: {
+      message: 'Không thể xác minh ứng dụng với Firebase App Check.',
+      retryable: false,
+      suggestedAction: 'Hãy thử lại sau hoặc dùng API Key Gemini riêng.',
+    },
+    hosted_unavailable: {
+      message: 'Dịch vụ Gemini miễn phí chưa sẵn sàng.',
+      retryable: false,
+      suggestedAction: 'Hãy thử lại sau hoặc dùng API Key Gemini riêng.',
+    },
     unknown: {
       message: 'Đã xảy ra lỗi không xác định từ AgentRouter.',
       retryable: false,

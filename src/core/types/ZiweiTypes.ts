@@ -534,6 +534,8 @@ export type AiErrorCode =
   | 'invalid_json'
   | 'user_cancelled'
   | 'content_blocked'
+  | 'app_check_failed'
+  | 'hosted_unavailable'
   | 'unknown';
 
 /** Payload lỗi AI đã chuẩn hóa để service và UI giao tiếp cùng một ngôn ngữ */

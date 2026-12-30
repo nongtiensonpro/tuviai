@@ -103,7 +103,7 @@ function parseReferencedPalaces(value: unknown): PalaceName[] {
   return parseStringArray(value).filter((item): item is PalaceName => PALACE_NAMES.has(item as PalaceName));
 }
 
-function normalizeAnalysisResponse(payload: unknown): PalaceAnalysis {
+export function normalizeAnalysisResponse(payload: unknown): PalaceAnalysis {
   const raw = (payload && typeof payload === 'object') ? payload as Record<string, unknown> : {};
 
   return {
@@ -118,7 +118,7 @@ function normalizeAnalysisResponse(payload: unknown): PalaceAnalysis {
   };
 }
 
-function extractJsonPayload(responseText: string): string {
+export function extractJsonPayload(responseText: string): string {
   const trimmed = responseText.trim();
   const firstBrace = trimmed.indexOf('{');
   const lastBrace = trimmed.lastIndexOf('}');
@@ -239,6 +239,16 @@ function createGeminiServiceError(
       message: 'Nội dung phân tích bị bộ lọc an toàn của Gemini chặn lại.',
       retryable: false,
       suggestedAction: 'Hãy diễn đạt lại câu hỏi theo hướng khác hoặc đơn giản hóa yêu cầu phân tích.',
+    },
+    app_check_failed: {
+      message: 'Không thể xác minh ứng dụng với Firebase App Check.',
+      retryable: false,
+      suggestedAction: 'Hãy thử lại sau hoặc dùng API Key Gemini riêng.',
+    },
+    hosted_unavailable: {
+      message: 'Dịch vụ Gemini miễn phí chưa sẵn sàng.',
+      retryable: false,
+      suggestedAction: 'Hãy thử lại sau hoặc dùng API Key Gemini riêng.',
     },
     request_timeout: {
       message: 'Gemini phản hồi quá chậm nên yêu cầu đã hết thời gian chờ.',
