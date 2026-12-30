@@ -583,6 +583,22 @@ export interface AiModelHealthSnapshot {
   lastErrorCode?: AiErrorCode;
 }
 
+/** Thông tin người dùng nhập để lập lá số */
+export interface BirthInfo {
+  day: number;
+  month: number;
+  year: number;
+  gender: 'male' | 'female';
+  hourMode: 'exact' | 'chi';
+  hourIndex?: number;
+  exactHour?: number;
+  exactMinute?: number;
+  birthPlace: string;
+  customLongitude?: number;
+  /** Quy tắc an sao tháng nhuận — mặc định 'first_half' (sách VN truyền thống) */
+  leapMonthMode?: LeapMonthMode;
+}
+
 /** Payload tối thiểu để yêu cầu worker lập mệnh bàn */
 export interface ChartWorkerInput {
   day: number;

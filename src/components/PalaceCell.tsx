@@ -1,11 +1,12 @@
 /**
  * PalaceCell.tsx — Ô cung Tử Vi trên bàn 4×4.
- * Giữ cấu trúc truyền thống nhưng giảm trang trí, tăng tương phản và hỗ trợ bàn phím.
+ * Mặc định chỉ hiển thị chính tinh + trạng thái quan trọng; phụ tinh mở theo tuỳ chọn.
  */
 import React from 'react';
 import type { InsightStarSelection, InsightTermSelection, Palace } from '../core/types/ZiweiTypes';
 import { getGlossaryDescription } from '../data/GlossaryDescriptions';
 import { getStarDescription } from '../data/StarDescriptions';
+import { Icon } from './ui/Icon';
 
 const BAD_STARS = [
   'Kình Dương', 'Đà La', 'Hỏa Tinh', 'Linh Tinh', 'Địa Không', 'Địa Kiếp',
@@ -30,6 +31,8 @@ export function getNguHanhClass(nguHanh: string): string {
 interface PalaceCellProps {
   palace: Palace;
   isActive?: boolean;
+  isDimmed?: boolean;
+  showAuxStars?: boolean;
   onClick?: () => void;
   onStarClick?: (selection: InsightStarSelection) => void;
   onGlossaryClick?: (selection: InsightTermSelection) => void;
@@ -49,6 +52,8 @@ const buildStarTooltip = (name: string, nguHanh?: string, borrowed = false): str
 export const PalaceCell: React.FC<PalaceCellProps> = ({
   palace,
   isActive,
+  isDimmed,
+  showAuxStars = false,
   onClick,
   onStarClick,
   onGlossaryClick,
@@ -81,17 +86,6 @@ export const PalaceCell: React.FC<PalaceCellProps> = ({
     isBorrowed,
   });
 
-  const handleCellKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onClick?.();
-    }
-  };
-
   const renderStarButton = (
     star: Palace['mainStars'][number],
     isMainStar: boolean,
@@ -115,24 +109,21 @@ export const PalaceCell: React.FC<PalaceCellProps> = ({
   );
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={Boolean(isActive)}
-      aria-label={`Chọn cung ${palace.palaceName}`}
+    <article
+      aria-label={`Cung ${palace.palaceName}`}
       onClick={onClick}
-      onKeyDown={handleCellKeyDown}
-      className={`palace-cell ${isActive ? 'is-active' : ''}`}
+      className={`palace-cell ${isActive ? 'is-active' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
     >
       <div className="palace-cell-header">
         <div className="min-w-0">
           <button
             type="button"
-            title={getGlossaryDescription(palace.palaceName)}
+            title={`Chọn cung ${palace.palaceName}`}
             onClick={(event) => {
               event.stopPropagation();
-              onGlossaryClick?.(glossarySelection(palace.palaceName));
+              onClick?.();
             }}
+            aria-pressed={Boolean(isActive)}
             className="palace-cell-name"
           >
             {palace.palaceName}
@@ -171,7 +162,21 @@ export const PalaceCell: React.FC<PalaceCellProps> = ({
           )}
         </div>
 
-        <span className="palace-cell-meta">{palace.can}.{palace.chi}</span>
+        <div className="palace-cell-header-right">
+          <span className="palace-cell-meta">{palace.can}.{palace.chi}</span>
+          <button
+            type="button"
+            className="palace-cell-info"
+            title={`Xem chi tiết cung ${palace.palaceName}`}
+            aria-label={`Xem chi tiết cung ${palace.palaceName}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onGlossaryClick?.(glossarySelection(palace.palaceName));
+            }}
+          >
+            <Icon name="info" size={13} />
+          </button>
+        </div>
       </div>
 
       <div className="palace-main-stars">
@@ -188,14 +193,20 @@ export const PalaceCell: React.FC<PalaceCellProps> = ({
         )}
       </div>
 
-      <div className="palace-aux-grid">
-        <div className="palace-aux-col">
-          {leftStars.map((star) => renderStarButton(star, false))}
+      {showAuxStars ? (
+        <div className="palace-aux-grid">
+          <div className="palace-aux-col">
+            {leftStars.map((star) => renderStarButton(star, false))}
+          </div>
+          <div className="palace-aux-col is-right">
+            {rightStars.map((star) => renderStarButton(star, false))}
+          </div>
         </div>
-        <div className="palace-aux-col is-right">
-          {rightStars.map((star) => renderStarButton(star, false))}
-        </div>
-      </div>
+      ) : (
+        filteredAux.length > 0 && (
+          <span className="palace-aux-summary">+{filteredAux.length} phụ tinh</span>
+        )
+      )}
 
       <div className="palace-cell-footer">
         <button
@@ -223,6 +234,6 @@ export const PalaceCell: React.FC<PalaceCellProps> = ({
           </button>
         )}
       </div>
-    </div>
+    </article>
   );
 };

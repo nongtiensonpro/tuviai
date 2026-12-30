@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
   InsightExploreCategory,
   InsightPayload,
@@ -13,6 +13,8 @@ interface InsightDrawerProps {
   onSelectRelated: (item: InsightRelatedItem) => void;
   onAnalyzePalace?: (palaceName: PalaceName) => void;
 }
+
+type DrawerTab = 'meaning' | 'details' | 'related';
 
 const CATEGORY_LABELS: Record<InsightExploreCategory, string> = {
   family: 'Bộ sao',
@@ -36,6 +38,12 @@ const EYEBROW_BY_KIND: Record<InsightPayload['kind'], string> = {
   glossary: 'Tra cứu thuật ngữ',
   'state-marker': 'Tra cứu chỉ dấu',
 };
+
+const TABS: Array<{ value: DrawerTab; label: string }> = [
+  { value: 'meaning', label: 'Ý nghĩa' },
+  { value: 'details', label: 'Chi tiết' },
+  { value: 'related', label: 'Liên quan' },
+];
 
 function buildContextRows(insight: InsightPayload): Array<{ label: string; value: string }> {
   const rows: Array<{ label: string; value: string }> = [];
@@ -63,6 +71,7 @@ export const InsightDrawer: React.FC<InsightDrawerProps> = ({
   onAnalyzePalace,
 }) => {
   const isOpen = Boolean(insight);
+  const [activeTab, setActiveTab] = useState<DrawerTab>('meaning');
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -126,6 +135,12 @@ export const InsightDrawer: React.FC<InsightDrawerProps> = ({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (insight) {
+      setActiveTab('meaning');
+    }
+  }, [insight]);
+
   if (!insight) {
     return null;
   }
@@ -171,50 +186,77 @@ export const InsightDrawer: React.FC<InsightDrawerProps> = ({
           </button>
         </div>
 
-        <div className="insight-drawer-body">
-          {(insight.keywords.length > 0 || insight.tags.length > 0) && (
-            <div className="insight-badges">
-              {insight.keywords.map((keyword) => (
-                <span key={keyword} className="insight-chip">{keyword}</span>
-              ))}
-              {insight.tags.map((tag) => (
-                <span key={tag.label} className="insight-chip is-neutral">{tag.label}</span>
-              ))}
-            </div>
-          )}
+        <div className="insight-tabs" role="tablist" aria-label="Nội dung chi tiết">
+          {TABS.map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              id={`insight-tab-${tab.value}`}
+              aria-selected={activeTab === tab.value}
+              aria-controls="insight-tab-panel"
+              className={`insight-tab ${activeTab === tab.value ? 'is-active' : ''}`}
+              onClick={() => setActiveTab(tab.value)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-          <p className="insight-description">{insight.description}</p>
-
-          {contextRows.length > 0 && (
-            <section className="insight-section" aria-label="Ngữ cảnh trên lá số">
-              <h4 className="insight-section-title">Trên lá số của bạn</h4>
-              <div className="insight-context-grid">
-                {contextRows.map((row) => (
-                  <div key={`${row.label}-${row.value}`} className="insight-context-item">
-                    <span className="insight-context-label">{row.label}</span>
-                    <span className="insight-context-value">{row.value}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {insight.sections.length > 0 && (
-            <section className="insight-section" aria-label="Giải thích chi tiết">
-              <h4 className="insight-section-title">Giải thích thêm</h4>
-              {insight.sections.map((section) => (
-                <div key={`${section.title}-${section.body.slice(0, 24)}`} className="insight-section-block">
-                  <h4>{section.title}</h4>
-                  <p>{section.body}</p>
+        <div
+          id="insight-tab-panel"
+          className="insight-drawer-body"
+          role="tabpanel"
+          aria-labelledby={`insight-tab-${activeTab}`}
+        >
+          {activeTab === 'meaning' && (
+            <>
+              {(insight.keywords.length > 0 || insight.tags.length > 0) && (
+                <div className="insight-badges">
+                  {insight.keywords.map((keyword) => (
+                    <span key={keyword} className="insight-chip">{keyword}</span>
+                  ))}
+                  {insight.tags.map((tag) => (
+                    <span key={tag.label} className="insight-chip is-neutral">{tag.label}</span>
+                  ))}
                 </div>
-              ))}
+              )}
+
+              <p className="insight-description">{insight.description}</p>
+
+              {contextRows.length > 0 && (
+                <section className="insight-section" aria-label="Ngữ cảnh trên lá số">
+                  <h4 className="insight-section-title">Trên lá số của bạn</h4>
+                  <div className="insight-context-grid">
+                    {contextRows.map((row) => (
+                      <div key={`${row.label}-${row.value}`} className="insight-context-item">
+                        <span className="insight-context-label">{row.label}</span>
+                        <span className="insight-context-value">{row.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
+          {activeTab === 'details' && (
+            <section className="insight-section insight-tab-section" aria-label="Giải thích chi tiết">
+              {insight.sections.length > 0 ? (
+                insight.sections.map((section) => (
+                  <div key={`${section.title}-${section.body.slice(0, 24)}`} className="insight-section-block">
+                    <h4>{section.title}</h4>
+                    <p>{section.body}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="insight-empty-note">Chưa có giải thích chuyên sâu cho mục này.</p>
+              )}
             </section>
           )}
 
-          {(orderedGroups.length > 0 || fallbackRelated.length > 0) && (
-            <section className="insight-section" aria-label="Khám phá thêm">
-              <h4 className="insight-section-title">Khám phá thêm</h4>
-
+          {activeTab === 'related' && (
+            <section className="insight-section insight-tab-section" aria-label="Khám phá thêm">
               {orderedGroups.map((group) => (
                 <details key={`${group.category}-${group.id}`} className="insight-details">
                   <summary>
@@ -258,6 +300,10 @@ export const InsightDrawer: React.FC<InsightDrawerProps> = ({
                     </div>
                   </div>
                 </details>
+              )}
+
+              {orderedGroups.length === 0 && fallbackRelated.length === 0 && (
+                <p className="insight-empty-note">Chưa có mục liên quan cho nội dung này.</p>
               )}
             </section>
           )}

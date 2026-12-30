@@ -1,35 +1,45 @@
 /**
- * BirthForm.tsx — Form nhập thông tin sinh gọn, ưu tiên các trường cần thiết.
- * Các tùy chọn chuyên sâu nằm trong mục "Tùy chọn nâng cao".
+ * BirthForm.tsx — Form nhập thông tin sinh theo hướng hiện đại, dễ đọc.
+ * - Nơi sinh dùng combobox tìm kiếm thay cho dropdown 63 tỉnh thành.
+ * - Có tóm tắt xem lại trước khi tạo lá số.
+ * - Có tuỳ chọn nhớ thông tin trên thiết bị (mặc định tắt).
  */
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { VIETNAM_CITIES } from '../core/calendar/AstronomicalData';
+import type { BirthInfo } from '../core/types/ZiweiTypes';
+import { ChartPreferencesService } from '../services/ChartPreferencesService';
+import { SearchableSelect, type SearchableOption } from './ui/SearchableSelect';
 
-export interface BirthInfo {
-  day: number;
-  month: number;
-  year: number;
-  gender: 'male' | 'female';
-  hourMode: 'exact' | 'chi';
-  hourIndex?: number;
-  exactHour?: number;
-  exactMinute?: number;
-  birthPlace: string;
-  customLongitude?: number;
-  /** Quy tắc an sao tháng nhuận — mặc định 'first_half' (sách VN truyền thống) */
-  leapMonthMode?: 'first_half' | 'prev' | 'next' | 'none';
-}
+export type { BirthInfo } from '../core/types/ZiweiTypes';
 
 interface BirthFormProps {
   onSubmit: (info: BirthInfo) => void;
   isLoading?: boolean;
+  initialInfo?: BirthInfo | null;
 }
+
+type ErrorField = 'date' | 'time' | 'longitude' | 'general' | null;
 
 const QUICK_FILLS = [
   { label: '1/1/1990 · Hà Nội', day: 1, month: 1, year: 1990, hourMode: 'chi' as const, hourIndex: 6, birthPlace: 'Hà Nội' },
   { label: '15/4/1968 · Sài Gòn', day: 15, month: 4, year: 1968, hourMode: 'exact' as const, exactHour: 0, exactMinute: 30, birthPlace: 'TP. Hồ Chí Minh' },
   { label: '20/3/2000 · Đà Nẵng', day: 20, month: 3, year: 2000, hourMode: 'exact' as const, exactHour: 10, exactMinute: 50, birthPlace: 'Đà Nẵng' },
 ];
+
+const QUICK_PLACES = ['Hà Nội', 'TP. Hồ Chí Minh', 'Đà Nẵng'];
+
+const CITY_SEARCH_ALIASES: Record<string, string[]> = {
+  'Hà Nội': ['hn', 'ha noi', 'hanoi'],
+  'TP. Hồ Chí Minh': ['hcm', 'tphcm', 'sai gon', 'saigon', 'sg', 'ho chi minh'],
+  'Đà Nẵng': ['dn', 'da nang'],
+  'Hải Phòng': ['hp', 'hai phong'],
+  'Cần Thơ': ['ct', 'can tho'],
+  'Quảng Ninh': ['qn', 'quang ninh'],
+  'Khánh Hòa': ['kh', 'nha trang', 'khanh hoa'],
+  'Lâm Đồng (Đà Lạt)': ['ld', 'da lat', 'lam dong'],
+  'Bà Rịa - Vũng Tàu': ['vt', 'vung tau', 'ba ria'],
+  'Thừa Thiên Huế': ['hue', 'thua thien hue'],
+};
 
 const HOUR_OPTIONS = [
   { value: 0, label: 'Tý (23:00–01:00)' },
@@ -53,44 +63,100 @@ function isValidCalendarDate(day: number, month: number, year: number): boolean 
     && date.getDate() === day;
 }
 
-export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => {
-  const [day, setDay] = useState<string>('');
-  const [month, setMonth] = useState<string>('');
-  const [year, setYear] = useState<string>('');
+function pad2(value: number): string {
+  return String(value).padStart(2, '0');
+}
 
-  const [hourMode, setHourMode] = useState<'exact' | 'chi'>('chi');
-  const [hourIndex, setHourIndex] = useState<number>(6);
-  const [exactHour, setExactHour] = useState<string>('12');
-  const [exactMinute, setExactMinute] = useState<string>('0');
+export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading, initialInfo }) => {
+  const initial = initialInfo ?? null;
+  const initialPreferences = ChartPreferencesService.load();
 
-  const [birthPlace, setBirthPlace] = useState<string>('Hà Nội');
-  const [leapMonthMode, setLeapMonthMode] = useState<'first_half' | 'prev' | 'next' | 'none'>('first_half');
-  const [customLongitude, setCustomLongitude] = useState<string>('105.0');
+  const [day, setDay] = useState<string>(initial ? String(initial.day) : '');
+  const [month, setMonth] = useState<string>(initial ? String(initial.month) : '');
+  const [year, setYear] = useState<string>(initial ? String(initial.year) : '');
 
-  const [gender, setGender] = useState<'male' | 'female'>('male');
+  const [hourMode, setHourMode] = useState<'exact' | 'chi'>(initial?.hourMode ?? 'chi');
+  const [hourIndex, setHourIndex] = useState<number>(initial?.hourIndex ?? 6);
+  const [exactHour, setExactHour] = useState<string>(String(initial?.exactHour ?? 12));
+  const [exactMinute, setExactMinute] = useState<string>(String(initial?.exactMinute ?? 0));
+
+  const [birthPlace, setBirthPlace] = useState<string>(initial?.birthPlace ?? 'Hà Nội');
+  const [leapMonthMode, setLeapMonthMode] = useState<'first_half' | 'prev' | 'next' | 'none'>(initial?.leapMonthMode ?? 'first_half');
+  const [customLongitude, setCustomLongitude] = useState<string>(String(initial?.customLongitude ?? 105.0));
+
+  const [gender, setGender] = useState<'male' | 'female'>(initial?.gender ?? 'male');
+  const [rememberInfo, setRememberInfo] = useState<boolean>(initialPreferences.rememberBirthInfo);
   const [error, setError] = useState<string>('');
+  const [errorField, setErrorField] = useState<ErrorField>(null);
   const sampleMenuRef = useRef<HTMLDetailsElement | null>(null);
 
-  const sortedCities = [...VIETNAM_CITIES].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const sortedCities = useMemo(
+    () => [...VIETNAM_CITIES].sort((a, b) => a.name.localeCompare(b.name, 'vi')),
+    [],
+  );
+
+  const placeOptions = useMemo<SearchableOption[]>(() => [
+    {
+      value: 'none',
+      label: 'Không hiệu chỉnh',
+      description: 'Dùng mặc định múi giờ 105°E',
+      keywords: ['khong', 'none', 'mac dinh'],
+    },
+    {
+      value: 'manual',
+      label: 'Tự nhập kinh độ',
+      description: 'Nhập kinh độ thủ công',
+      keywords: ['manual', 'kinh do', 'thu cong'],
+    },
+    ...sortedCities.map((city) => ({
+      value: city.name,
+      label: city.name,
+      description: `${city.longitude.toFixed(2)}°E`,
+      keywords: CITY_SEARCH_ALIASES[city.name] ?? [],
+    })),
+  ], [sortedCities]);
+
+  const placeSummary = birthPlace === 'none'
+    ? 'Không hiệu chỉnh'
+    : birthPlace === 'manual'
+      ? `${customLongitude || '--'}°E`
+      : birthPlace;
+
+  const hourSummary = hourMode === 'chi'
+    ? HOUR_OPTIONS.find((item) => item.value === hourIndex)?.label ?? 'Giờ Địa Chi'
+    : `${pad2(Number(exactHour) || 0)}:${pad2(Number(exactMinute) || 0)}`;
+
+  const summaryText = [
+    `${day || '--'}/${month || '--'}/${year || '----'}`,
+    hourSummary,
+    placeSummary,
+    gender === 'male' ? 'Nam' : 'Nữ',
+  ].join(' · ');
+
+  const setFormError = (field: ErrorField, message: string) => {
+    setErrorField(field);
+    setError(message);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setErrorField(null);
 
     const d = parseInt(day, 10);
     const m = parseInt(month, 10);
     const y = parseInt(year, 10);
 
     if (Number.isNaN(d) || Number.isNaN(m) || Number.isNaN(y)) {
-      setError('Vui lòng nhập đầy đủ ngày, tháng và năm sinh.');
+      setFormError('date', 'Vui lòng nhập đầy đủ ngày, tháng và năm sinh.');
       return;
     }
     if (y < 1900 || y > 2100) {
-      setError('Năm sinh cần nằm trong khoảng 1900–2100.');
+      setFormError('date', 'Năm sinh cần nằm trong khoảng 1900–2100.');
       return;
     }
     if (m < 1 || m > 12 || d < 1 || d > 31 || !isValidCalendarDate(d, m, y)) {
-      setError('Ngày tháng năm sinh chưa hợp lệ. Vui lòng kiểm tra lại.');
+      setFormError('date', 'Ngày tháng năm sinh chưa hợp lệ. Vui lòng kiểm tra lại.');
       return;
     }
 
@@ -101,7 +167,7 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
       h = parseInt(exactHour, 10);
       min = parseInt(exactMinute, 10);
       if (Number.isNaN(h) || Number.isNaN(min) || h < 0 || h > 23 || min < 0 || min > 59) {
-        setError('Giờ sinh cần nằm trong khoảng 0–23 và phút 0–59.');
+        setFormError('time', 'Giờ sinh cần nằm trong khoảng 0–23 và phút 0–59.');
         return;
       }
     }
@@ -110,12 +176,12 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
     if (birthPlace === 'manual') {
       longitudeVal = parseFloat(customLongitude);
       if (Number.isNaN(longitudeVal) || longitudeVal < -180 || longitudeVal > 180) {
-        setError('Kinh độ cần nằm trong khoảng -180° đến 180°.');
+        setFormError('longitude', 'Kinh độ cần nằm trong khoảng -180° đến 180°.');
         return;
       }
     }
 
-    onSubmit({
+    const info: BirthInfo = {
       day: d,
       month: m,
       year: y,
@@ -127,7 +193,21 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
       birthPlace,
       customLongitude: birthPlace === 'manual' ? longitudeVal : undefined,
       leapMonthMode,
-    });
+    };
+
+    ChartPreferencesService.update({ rememberBirthInfo: rememberInfo });
+    if (rememberInfo) {
+      ChartPreferencesService.saveBirthInfo(info);
+    } else {
+      ChartPreferencesService.clearSavedBirthInfo();
+    }
+
+    onSubmit(info);
+  };
+
+  const handleRememberChange = (checked: boolean) => {
+    setRememberInfo(checked);
+    ChartPreferencesService.setRememberBirthInfo(checked);
   };
 
   const handleQuickFill = (q: typeof QUICK_FILLS[number]) => {
@@ -145,6 +225,7 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
 
     setBirthPlace(q.birthPlace);
     setError('');
+    setErrorField(null);
     sampleMenuRef.current?.removeAttribute('open');
   };
 
@@ -177,6 +258,7 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
                     className="input"
                     value={day}
                     onChange={e => setDay(e.target.value)}
+                    aria-invalid={errorField === 'date'}
                     required
                   />
                 </div>
@@ -192,6 +274,7 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
                     className="input"
                     value={month}
                     onChange={e => setMonth(e.target.value)}
+                    aria-invalid={errorField === 'date'}
                     required
                   />
                 </div>
@@ -207,11 +290,13 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
                     className="input"
                     value={year}
                     onChange={e => setYear(e.target.value)}
+                    aria-invalid={errorField === 'date'}
                     required
                   />
                 </div>
               </div>
               <p className="field-hint">Nhập theo ngày dương lịch trên giấy tờ.</p>
+              {errorField === 'date' && error && <p className="field-error" role="alert">{error}</p>}
             </fieldset>
 
             <fieldset className="fieldset">
@@ -249,6 +334,11 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
                     ))}
                   </select>
                   <p className="field-hint">Nếu chỉ nhớ giờ Địa Chi, hệ thống dùng điểm giữa khung giờ để hiệu chỉnh.</p>
+                  {hourIndex === 0 && (
+                    <p className="field-hint">
+                      Giờ Tý bắt đầu từ 23:00 hôm trước đến 01:00 hôm sau. Nếu sinh sau 23:00, nhập giờ chính xác để hệ thống tự xử lý.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="date-grid mt-3">
@@ -264,6 +354,7 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
                       className="input"
                       value={exactHour}
                       onChange={e => setExactHour(e.target.value)}
+                      aria-invalid={errorField === 'time'}
                       required
                     />
                   </div>
@@ -279,11 +370,13 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
                       className="input"
                       value={exactMinute}
                       onChange={e => setExactMinute(e.target.value)}
+                      aria-invalid={errorField === 'time'}
                       required
                     />
                   </div>
                 </div>
               )}
+              {errorField === 'time' && error && <p className="field-error" role="alert">{error}</p>}
             </fieldset>
 
             <fieldset className="fieldset">
@@ -314,21 +407,27 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
 
             <fieldset className="fieldset">
               <legend className="fieldset-legend">Nơi sinh</legend>
-              <label className="sr-only" htmlFor="input-place">Tỉnh thành nơi sinh</label>
-              <select
+              <label className="label" htmlFor="input-place">Tỉnh thành nơi sinh</label>
+              <SearchableSelect
                 id="input-place"
-                className="input"
                 value={birthPlace}
-                onChange={e => setBirthPlace(e.target.value)}
-              >
-                <option value="none">Không hiệu chỉnh (mặc định 105°E)</option>
-                <option value="manual">Tự nhập kinh độ...</option>
-                <optgroup label="Tỉnh/Thành phố tại Việt Nam">
-                  {sortedCities.map(c => (
-                    <option key={c.name} value={c.name}>{c.name} ({c.longitude.toFixed(2)}°E)</option>
-                  ))}
-                </optgroup>
-              </select>
+                options={placeOptions}
+                onChange={setBirthPlace}
+                placeholder="Gõ để tìm tỉnh/thành..."
+              />
+              <div className="place-quick-picks" aria-label="Chọn nhanh tỉnh thành">
+                {QUICK_PLACES.map((place) => (
+                  <button
+                    key={place}
+                    type="button"
+                    className={`quick-pick ${birthPlace === place ? 'is-active' : ''}`}
+                    onClick={() => setBirthPlace(place)}
+                    aria-pressed={birthPlace === place}
+                  >
+                    {place}
+                  </button>
+                ))}
+              </div>
               <p className="field-hint">Dùng để hiệu chỉnh giờ Mặt Trời thực theo nơi bạn sinh.</p>
 
               {birthPlace === 'manual' && (
@@ -345,8 +444,10 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
                     className="input"
                     value={customLongitude}
                     onChange={e => setCustomLongitude(e.target.value)}
+                    aria-invalid={errorField === 'longitude'}
                     required
                   />
+                  {errorField === 'longitude' && error && <p className="field-error" role="alert">{error}</p>}
                 </div>
               )}
             </fieldset>
@@ -385,28 +486,44 @@ export const BirthForm: React.FC<BirthFormProps> = ({ onSubmit, isLoading }) => 
             </div>
           </details>
 
-          {error && (
+          {errorField === 'general' && error && (
             <div className="alert alert-error" role="alert">
               <span>{error}</span>
             </div>
           )}
 
+          <div className="form-summary" aria-live="polite">
+            <span className="form-summary-label">Xem lại</span>
+            <span className="form-summary-value">{summaryText}</span>
+          </div>
+
           <div className="form-footer">
-            <details ref={sampleMenuRef} className="sample-menu">
-              <summary>Xem lá số mẫu</summary>
-              <div className="sample-menu-panel">
-                {QUICK_FILLS.map((q) => (
-                  <button
-                    key={q.label}
-                    type="button"
-                    onClick={() => handleQuickFill(q)}
-                    className="sample-option"
-                  >
-                    {q.label}
-                  </button>
-                ))}
-              </div>
-            </details>
+            <div className="form-footer-secondary">
+              <details ref={sampleMenuRef} className="sample-menu">
+                <summary>Xem lá số mẫu</summary>
+                <div className="sample-menu-panel">
+                  {QUICK_FILLS.map((q) => (
+                    <button
+                      key={q.label}
+                      type="button"
+                      onClick={() => handleQuickFill(q)}
+                      className="sample-option"
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+              </details>
+
+              <label className="remember-check">
+                <input
+                  type="checkbox"
+                  checked={rememberInfo}
+                  onChange={(event) => handleRememberChange(event.target.checked)}
+                />
+                <span>Nhớ thông tin trên thiết bị này</span>
+              </label>
+            </div>
 
             <button
               type="submit"

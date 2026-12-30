@@ -22,6 +22,7 @@ describe('BirthForm', () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     document.body.innerHTML = '';
+    localStorage.clear();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -124,6 +125,63 @@ describe('BirthForm', () => {
       month: 5,
       year: 1995,
       leapMonthMode: 'none',
+    }));
+  });
+
+  it('finds a birthplace by accent-insensitive alias and selects it', async () => {
+    const onSubmit = jest.fn();
+    await renderForm(onSubmit);
+
+    const placeInput = container.querySelector<HTMLInputElement>('#input-place')!;
+    await act(async () => {
+      placeInput.focus();
+      setInputValue(placeInput, 'hcm');
+      await Promise.resolve();
+    });
+
+    const option = Array.from(container.querySelectorAll<HTMLLIElement>('[role="option"]'))
+      .find((item) => item.textContent?.includes('TP. Hồ Chí Minh'));
+    expect(option).toBeTruthy();
+
+    await act(async () => {
+      option?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(placeInput.value).toContain('TP. Hồ Chí Minh');
+    expect(container.querySelector('.form-summary')?.textContent).toContain('TP. Hồ Chí Minh');
+  });
+
+  it('saves birth info only when the remember option is enabled', async () => {
+    const onSubmit = jest.fn();
+    await renderForm(onSubmit);
+
+    const sampleButton = Array.from(container.querySelectorAll('button'))
+      .find((button) => button.textContent?.includes('1/1/1990 · Hà Nội'));
+    await act(async () => {
+      sampleButton?.click();
+      await Promise.resolve();
+    });
+
+    const rememberCheckbox = container.querySelector<HTMLInputElement>('.remember-check input')!;
+    await act(async () => {
+      rememberCheckbox.click();
+      await Promise.resolve();
+    });
+
+    const submitButton = container.querySelector<HTMLButtonElement>('button[type="submit"]');
+    await act(async () => {
+      submitButton?.click();
+      await Promise.resolve();
+    });
+
+    const saved = localStorage.getItem('tuviai_saved_birth_info_v1');
+    expect(saved).toBeTruthy();
+    expect(JSON.parse(saved || '{}')).toEqual(expect.objectContaining({
+      day: 1,
+      month: 1,
+      year: 1990,
+      birthPlace: 'Hà Nội',
     }));
   });
 });

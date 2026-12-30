@@ -6,6 +6,10 @@ import React, { Suspense, lazy, startTransition, useEffect, useState } from 'rea
 import { BirthForm, type BirthInfo } from './BirthForm';
 import type { ZiweiChart, PalaceName } from '../core/types/ZiweiTypes';
 import { ChartWorkerService } from '../services/ChartWorkerService';
+import { ChartPreferencesService } from '../services/ChartPreferencesService';
+import { decodeBirthInfoFromHash } from '../services/ChartExportService';
+import { ChartHeader } from './chart/ChartHeader';
+import { ChartPrintView } from './chart/ChartPrintView';
 import { Icon } from './ui/Icon';
 
 const ZiWeiBoard = lazy(async () => {
@@ -30,8 +34,23 @@ function getScrollOptions(): ScrollIntoViewOptions {
   return ANALYSIS_SCROLL_OPTIONS;
 }
 
+function getInitialBirthInfo(): BirthInfo | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  const sharedInfo = decodeBirthInfoFromHash(window.location.hash);
+  if (sharedInfo) {
+    return sharedInfo;
+  }
+
+  const preferences = ChartPreferencesService.load();
+  return preferences.rememberBirthInfo ? ChartPreferencesService.loadSavedBirthInfo() : null;
+}
+
 export const AstroApp: React.FC = () => {
   const [chart, setChart] = useState<ZiweiChart | null>(null);
+  const [birthInfo, setBirthInfo] = useState<BirthInfo | null>(() => getInitialBirthInfo());
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>('');
   const [activePalace, setActivePalace] = useState<PalaceName | undefined>();
@@ -50,6 +69,7 @@ export const AstroApp: React.FC = () => {
         const newChart = await ChartWorkerService.buildChart(info);
 
         startTransition(() => {
+          setBirthInfo(info);
           setActivePalace(undefined);
           setShouldLoadAnalysisPanel(false);
           setChart(newChart);
@@ -139,7 +159,11 @@ export const AstroApp: React.FC = () => {
     <div className="app-stack">
       {!chart && (
         <section className="w-full" aria-label="Nhập thông tin sinh">
-          <BirthForm onSubmit={handleGenerateChart} isLoading={isLoading} />
+          <BirthForm
+            onSubmit={handleGenerateChart}
+            isLoading={isLoading}
+            initialInfo={birthInfo}
+          />
 
           {isLoading && (
             <div className="loading-inline" role="status" aria-live="polite">
@@ -162,31 +186,19 @@ export const AstroApp: React.FC = () => {
 
       {chart && (
         <section id="section-board" className="board-shell">
-          <div className="board-header">
-            <div>
-              <p className="eyebrow">Kết quả</p>
-              <h2 className="board-title">Mệnh bàn Tử Vi</h2>
-            </div>
-            <div className="board-tools">
-              <button
-                type="button"
-                onClick={handleResetChart}
-                className="btn btn-secondary btn-sm"
-              >
-                <Icon name="arrow-left" size={16} />
-                Đổi thông tin
-              </button>
-            </div>
-          </div>
+          <ChartHeader chart={chart} onReset={handleResetChart} />
 
           <Suspense fallback={boardLoadingFallback}>
             <ZiWeiBoard
               chart={chart}
+              birthInfo={birthInfo}
               activePalace={activePalace}
               onPalaceClick={handlePalaceClick}
               onAnalyzePalace={handleAnalyzePalace}
             />
           </Suspense>
+
+          <ChartPrintView chart={chart} />
 
           <div id="section-ai" className="analysis-section">
             {shouldLoadAnalysisPanel ? (

@@ -9,7 +9,8 @@ Một phần rất lớn của quá trình phát triển dự án dựa trên vi
 Dự án được xây dựng để:
 
 - lập lá số Tử Vi Đẩu Số trực tiếp trên web
-- hiển thị đầy đủ bố cục 12 cung, chính tinh, phụ tinh và các chỉ dấu quan trọng
+- hiển thị mệnh bàn 12 cung với chế độ đọc nhanh, danh sách và bàn 4×4 truyền thống
+- hỗ trợ tìm kiếm tỉnh thành, focus mode, xuất PNG/JSON, in/PDF và chia sẻ liên kết mã hóa
 - hỗ trợ luận giải bằng AI dựa trên lá số đã tính
 - tạo nền tảng kiểm chứng độ chính xác bằng test regression thay vì sửa thuật toán theo cảm tính
 
