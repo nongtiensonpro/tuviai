@@ -1,6 +1,8 @@
 import React from 'react';
 import type { AnalysisFocusArea, AnalysisThread, PalaceName } from '../core/types/ZiweiTypes';
 import type { StructuredAiResponse } from '../services/PromptBuilder';
+import { AiProse } from './ui/AiProse';
+import { Icon } from './ui/Icon';
 
 interface AnalysisResultCardsProps {
   data: StructuredAiResponse;
@@ -18,106 +20,138 @@ export const AnalysisResultCards: React.FC<AnalysisResultCardsProps> = ({
   visiblePalaceFocus,
   onNavigateFocus,
   onPickSuggestion,
-}) => (
-  <div className="grid grid-cols-1 gap-5 animate-fade-in mt-6">
-    {currentThread?.memory.bridgeContext && (
-      <div className="py-1">
-        <p className="text-sm text-blue-100/90 leading-relaxed">{currentThread.memory.bridgeContext.transitionReason}</p>
-        <p className="text-xs text-blue-200/60 mt-2">Neo theo mạch trước: {currentThread.memory.bridgeContext.summary}</p>
-      </div>
-    )}
+}) => {
+  const suggestions = currentThread?.memory.suggestedQuestions.length
+    ? currentThread.memory.suggestedQuestions
+    : data.follow_up_suggestions;
+  const relatedPalaces = currentThread?.memory.relatedPalaces
+    ?? data.referenced_palaces.filter((palace) => palace !== currentFocus);
 
-    <div className="py-1">
-      <h3 className="text-lg text-gold font-bold mb-3 flex items-center gap-2"><span>🧭</span> Tóm Tắt Nhanh</h3>
-      <p className="text-white/90 text-sm leading-relaxed whitespace-pre-line">{data.summary}</p>
-    </div>
+  return (
+    <div className="analysis-results">
+      {currentThread?.memory.bridgeContext && (
+        <p className="result-context-note">
+          {currentThread.memory.bridgeContext.transitionReason}{' '}
+          <span>Neo theo mạch trước: {currentThread.memory.bridgeContext.summary}</span>
+        </p>
+      )}
 
-    {currentThread?.memory.conversationRecap && currentThread.turns.length >= 4 && (
-      <div className="py-1">
-        <h3 className="text-base text-white/90 font-bold mb-3 flex items-center gap-2"><span>🧵</span> Tóm Tắt Cuộc Trao Đổi</h3>
-        <p className="text-sm text-white/75 leading-relaxed whitespace-pre-line">{currentThread.memory.conversationRecap}</p>
-      </div>
-    )}
+      <section className="result-card surface-subtle">
+        <h3 className="result-card-title">
+          <Icon name="book" size={18} className="result-icon" />
+          Tóm tắt
+        </h3>
+        <p className="result-card-body">{data.summary}</p>
+      </section>
 
-    <div className="py-1">
-      <h3 className="text-lg text-blue-300 font-bold mb-3 flex items-center gap-2"><span>🔮</span> Cận Cảnh {(visiblePalaceFocus || 'Tổng Quan Mệnh Bàn').toUpperCase()}</h3>
-      <div className="text-white/90 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: data.palace_analysis }} />
-    </div>
+      {data.key_points.length > 0 && (
+        <section className="result-card surface-subtle">
+          <h3 className="result-card-title">
+            <Icon name="check" size={18} className="result-icon" />
+            Điểm nổi bật
+          </h3>
+          <ul className="result-list">
+            {data.key_points.map((point, index) => (
+              <li key={`${point}-${index}`}>{point}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-    {data.key_points.length > 0 && (
-      <div className="py-1">
-        <h3 className="text-lg text-sky-300 font-bold mb-3 flex items-center gap-2"><span>🪶</span> Mấu Chốt Nổi Bật</h3>
-        <ul className="list-disc pl-5 text-sm space-y-2 text-white/85">
-          {data.key_points.map((point, i) => <li key={i}>{point}</li>)}
-        </ul>
-      </div>
-    )}
+      {data.modern_advice && (
+        <section className="result-card surface-subtle">
+          <h3 className="result-card-title">
+            <Icon name="sparkles" size={18} className="result-icon" />
+            Lời khuyên thực tế
+          </h3>
+          <AiProse html={data.modern_advice} />
+        </section>
+      )}
 
-    <div className="py-1">
-      <h3 className="text-lg text-purple-300 font-bold mb-3 flex items-center gap-2"><span>📐</span> Tam Phương Tứ Chính (Nghiệp Quả Vay Mượn)</h3>
-      <ul className="list-disc pl-5 text-sm space-y-2 text-white/80">
-        {data.karmic_interactions.map((ki, i) => <li key={i}>{ki}</li>)}
-      </ul>
-    </div>
+      {data.palace_analysis && (
+        <section className="result-card surface-subtle">
+          <h3 className="result-card-title">
+            <Icon name="book" size={18} className="result-icon" />
+            {visiblePalaceFocus ? `Phân tích cung ${visiblePalaceFocus}` : 'Phân tích tổng quan'}
+          </h3>
+          <AiProse html={data.palace_analysis} />
+        </section>
+      )}
 
-    {((currentThread?.memory.relatedPalaces.length ?? 0) > 0 || currentFocus !== 'overall') && (
-      <div className="py-1">
-        <h3 className="text-lg text-cyan-200 font-bold mb-3 flex items-center gap-2"><span>🧭</span> Đi Theo Cung Liên Kết</h3>
-        <div className="flex flex-wrap gap-2">
-          {currentFocus !== 'overall' && (
-            <button
-              type="button"
-              onClick={() => onNavigateFocus('overall')}
-              className="px-0 py-1 text-sm text-cyan-100 hover:text-cyan transition-colors text-left"
-            >
-              Xem lại tổng quan mệnh bàn
-            </button>
+      <details className="advanced-panel result-details">
+        <summary>Phân tích chuyên sâu</summary>
+        <div className="result-details-block">
+          {data.sihua_triggers && (
+            <section className="result-card surface-muted">
+              <h3 className="result-card-title">Tứ Hóa và Cục</h3>
+              <AiProse html={data.sihua_triggers} />
+            </section>
           )}
-          {(currentThread?.memory.relatedPalaces ?? data.referenced_palaces.filter((palace) => palace !== currentFocus)).map((palace) => (
-            <button
-              key={palace}
-              type="button"
-              onClick={() => onNavigateFocus(palace)}
-              className="px-0 py-1 text-sm text-white/70 hover:text-cyan transition-colors text-left"
-            >
-              Chuyển sang cung {palace}
-            </button>
-          ))}
+
+          {data.karmic_interactions.length > 0 && (
+            <section className="result-card surface-muted">
+              <h3 className="result-card-title">Tương tác giữa các cung</h3>
+              <ul className="result-list">
+                {data.karmic_interactions.map((interaction, index) => (
+                  <li key={`${interaction}-${index}`}>{interaction}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {currentThread?.memory.conversationRecap && currentThread.turns.length >= 4 && (
+            <section className="result-card surface-muted">
+              <h3 className="result-card-title">Tóm tắt cuộc trao đổi</h3>
+              <p className="result-card-body">{currentThread.memory.conversationRecap}</p>
+            </section>
+          )}
         </div>
-      </div>
-    )}
+      </details>
 
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <div className="py-1">
-        <h3 className="text-lg text-red-300 font-bold mb-3 flex items-center gap-2"><span>🔥</span> Kích Hoạt Tứ Hóa & Cục</h3>
-        <div className="text-white/80 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: data.sihua_triggers }} />
-      </div>
+      {(relatedPalaces.length > 0 || currentFocus !== 'overall') && (
+        <section className="result-card surface-subtle">
+          <h3 className="result-card-title">Xem tiếp cung liên quan</h3>
+          <div className="flex flex-wrap gap-2">
+            {currentFocus !== 'overall' && (
+              <button
+                type="button"
+                onClick={() => onNavigateFocus('overall')}
+                className="btn btn-secondary btn-sm"
+              >
+                Về tổng quan
+              </button>
+            )}
+            {relatedPalaces.map((palace) => (
+              <button
+                key={palace}
+                type="button"
+                onClick={() => onNavigateFocus(palace)}
+                className="btn btn-secondary btn-sm"
+              >
+                Cung {palace}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
-      <div className="py-1">
-        <h3 className="text-lg text-emerald-300 font-bold mb-3 flex items-center gap-2"><span>💡</span> Đặc Chỉ Lời Khuyên</h3>
-        <div className="text-white/80 text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: data.modern_advice }} />
-      </div>
+      {suggestions.length > 0 && (
+        <section className="result-card surface-subtle">
+          <h3 className="result-card-title">Hỏi tiếp theo mạch này</h3>
+          <div className="result-suggestions">
+            {suggestions.map((suggestion, index) => (
+              <button
+                key={`${suggestion}-${index}`}
+                type="button"
+                onClick={() => onPickSuggestion(suggestion)}
+                className="suggestion-button"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
-
-    {(currentThread?.memory.suggestedQuestions.length || data.follow_up_suggestions.length > 0) && (
-      <div className="py-1">
-        <h3 className="text-lg text-white/90 font-bold mb-3 flex items-center gap-2"><span>💬</span> Gợi Ý Theo Mạch Hiện Tại</h3>
-        <div className="flex flex-wrap gap-2">
-          {(currentThread?.memory.suggestedQuestions.length
-            ? currentThread.memory.suggestedQuestions
-            : data.follow_up_suggestions
-          ).map((suggestion, i) => (
-            <button
-              key={`${suggestion}-${i}`}
-              type="button"
-              onClick={() => onPickSuggestion(suggestion)}
-              className="px-0 py-1 text-sm text-white/68 hover:text-gold transition-colors text-left"
-            >
-              {suggestion}
-            </button>
-          ))}
-        </div>
-      </div>
-    )}
-  </div>
-);
+  );
+};

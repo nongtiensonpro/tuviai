@@ -1,13 +1,15 @@
 /**
  * AnalysisPanel.tsx
- * Hiển thị khung luận giải Tử Vi bằng AI (Structured UI Cards) và thread hỏi đáp có memory ngắn hạn
+ * Khung luận giải AI: kết nối BYOK gọn, kết quả theo thẻ, hỏi tiếp và xác nhận thay đổi.
  */
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import type { AnalysisFocusArea, PalaceName, ZiweiChart } from '../core/types/ZiweiTypes';
 import { AnalysisChatBox } from './AnalysisChatBox';
 import { AnalysisHeader } from './AnalysisHeader';
 import { AnalysisResultCards } from './AnalysisResultCards';
 import { AnalysisStatusStack } from './AnalysisStatusStack';
+import { ConfirmDialog } from './ui/ConfirmDialog';
+import { Icon } from './ui/Icon';
 import { useAnalysisAiState } from './useAnalysisAiState';
 
 export interface AnalysisPanelProps {
@@ -22,6 +24,8 @@ const ApiKeySetup = lazy(async () => {
 });
 
 export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalaceName, onNavigateFocus }) => {
+  const [confirmAction, setConfirmAction] = useState<'reset' | 'lock' | null>(null);
+
   const {
     apiKey,
     selectedModel,
@@ -64,41 +68,62 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
     onNavigateFocus,
   });
 
+  const handleConfirm = () => {
+    if (confirmAction === 'reset') {
+      handleResetThread();
+    } else if (confirmAction === 'lock') {
+      handleLockKey();
+    }
+    setConfirmAction(null);
+  };
+
   return (
-    <div className="w-full mt-10 max-w-[1200px] mx-auto animate-fade-up">
-      <div className="p-0">
+    <div className="analysis-panel surface">
+      <div className="analysis-panel-inner">
         <AnalysisHeader
           activeModel={activeModel}
           selectedModel={selectedModel}
           activeModelHealthText={activeModelHealthText}
+          activeModelLatencyText={activeModelLatencyText}
           visiblePalaceFocus={visiblePalaceFocus}
           apiKey={apiKey}
           currentThread={currentThread}
-          onResetThread={handleResetThread}
-          onLockKey={handleLockKey}
+          onResetThread={() => setConfirmAction('reset')}
+          onLockKey={() => setConfirmAction('lock')}
         />
 
         {!apiKey ? (
-          <Suspense fallback={<div className="py-8 text-center text-white/45 text-sm">Đang chuẩn bị cấu hình BYOK...</div>}>
-            <ApiKeySetup onKeyReady={handleKeyReady} />
-          </Suspense>
+          <div className="surface-subtle p-5 sm:p-6">
+            <Suspense fallback={<div className="loading-inline mx-0 max-w-none">Đang chuẩn bị biểu mẫu kết nối AI...</div>}>
+              <ApiKeySetup onKeyReady={handleKeyReady} />
+            </Suspense>
+          </div>
         ) : (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between mb-2">
-              <p className="text-sm text-white/56 max-w-2xl">
-                Bạn có thể bấm trực tiếp vào cung trên mệnh bàn, hoặc dùng nút phân tích tổng quan khi cần một góc nhìn rộng hơn. {activeModelLatencyText}
-              </p>
-
-              {!analysisResult && (
+          <div className="analysis-intro">
+            {!analysisResult && !isLoading && (
+              <div className="analysis-cta surface-subtle">
+                <div className="analysis-cta-copy">
+                  <h3>
+                    {targetPalaceName
+                      ? `Luận giải cung ${targetPalaceName}`
+                      : 'Luận giải tổng quan mệnh bàn'}
+                  </h3>
+                  <p>
+                    AI sẽ đọc các chỉ dấu chính trên lá số và đưa ra góc nhìn tham khảo.
+                    Sau khi có kết quả, bạn có thể hỏi tiếp ngay bên dưới.
+                  </p>
+                </div>
                 <button
+                  type="button"
                   onClick={() => void handleAnalyze(targetPalaceName)}
                   disabled={isLoading}
-                  className="btn-primary min-w-[200px]"
+                  className="btn btn-primary"
                 >
-                  {isLoading ? 'Đang thấu thị...' : 'Phân Tích Bức Tranh Tổng Thể'}
+                  <Icon name="sparkles" size={17} />
+                  {targetPalaceName ? `Luận giải cung ${targetPalaceName}` : 'Xem tổng quan'}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
             <AnalysisStatusStack
               errorState={errorState}
@@ -106,7 +131,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
               suggestedRecoveryModel={suggestedRecoveryModel}
               lastFailureScope={lastFailureScope}
               isShowingLastGoodResult={isShowingLastGoodResult}
-              analysisResultExists={!!analysisResult}
+              analysisResultExists={Boolean(analysisResult)}
               isLoading={isLoading}
               streamStatus={streamStatus}
               loadingFocusArea={loadingFocusArea}
@@ -142,12 +167,24 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
                 onCancelActiveChatRequest={cancelActiveChatRequest}
                 onRetryLastMessage={retryLastMessage}
                 onRetryLastMessageWithSuggestedModel={retryLastMessageWithSuggestedModel}
-                onResetThread={handleResetThread}
+                onResetThread={() => setConfirmAction('reset')}
               />
             )}
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title={confirmAction === 'lock' ? 'Khóa AI và đổi API Key?' : 'Xóa mạch trao đổi?'}
+        description={confirmAction === 'lock'
+          ? 'API Key đã lưu vẫn còn trên thiết bị nhưng sẽ cần mở khóa lại trước khi tiếp tục luận giải.'
+          : 'Các câu hỏi và câu trả lời trong mạch hiện tại sẽ bị xóa. Kết quả phân tích ban đầu vẫn được giữ.'}
+        confirmLabel={confirmAction === 'lock' ? 'Khóa AI' : 'Xóa mạch'}
+        tone={confirmAction === 'lock' ? 'danger' : 'default'}
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 };

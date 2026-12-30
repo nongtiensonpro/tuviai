@@ -35,6 +35,7 @@ export interface UiErrorState {
   suggestion: string;
   retryable: boolean;
   code: AiErrorCode;
+  technicalMessage?: string;
 }
 
 export interface ModelFallbackState {
@@ -143,7 +144,7 @@ function loadAgentRouterServiceModule(): Promise<typeof import('../services/Agen
 }
 
 function formatFocusAreaLabel(focusArea: AnalysisFocusArea): string {
-  return focusArea === 'overall' ? 'tổng quan mệnh bàn' : `cung ${focusArea}`;
+  return focusArea === 'overall' ? 'tổng quan' : `cung ${focusArea}`;
 }
 
 function formatStreamSize(receivedChars: number): string {
@@ -196,17 +197,17 @@ function toUiErrorState(error: unknown, fallbackMessage: string): UiErrorState {
       content_blocked: 'Vui lòng kiểm tra lại số dư/gói tài khoản trên AgentRouter Console, hoặc thử chuyển sang mô hình khác như DeepSeek Chat hay GPT-4o Mini.',
     };
 
-    const baseFriendlyMessage = friendlyMessageByCode[error.code] ?? error.message;
-    const isDetailed = error.message && error.message !== friendlyMessageByCode[error.code];
-    const finalMessage = isDetailed 
-      ? `${baseFriendlyMessage} (Chi tiết: ${error.message})`
-      : baseFriendlyMessage;
+    const friendlyMessage = friendlyMessageByCode[error.code] ?? error.message;
+    const technicalMessage = error.message && error.message !== friendlyMessage
+      ? error.message
+      : undefined;
 
     return {
-      message: finalMessage,
+      message: friendlyMessage,
       suggestion: friendlySuggestionByCode[error.code] ?? error.suggestedAction,
       retryable: error.retryable,
       code: error.code,
+      technicalMessage,
     };
   }
 
@@ -747,14 +748,12 @@ export function useAnalysisAiState({
 
   const handleResetThread = () => {
     if (!currentThread) return;
-    if (confirm('Bạn có chắc muốn xóa lịch sử đàm thoại của cung vị này không?')) {
-      const reset = AnalysisThreadService.resetConversation(currentThread);
-      syncThreadState(reset);
-      setErrorState(null);
-      setLastFailureScope(null);
-      setSuggestedRecoveryModel(null);
-      setQuestion('');
-    }
+    const reset = AnalysisThreadService.resetConversation(currentThread);
+    syncThreadState(reset);
+    setErrorState(null);
+    setLastFailureScope(null);
+    setSuggestedRecoveryModel(null);
+    setQuestion('');
   };
 
   const handleNavigateFocus = (focusArea: AnalysisFocusArea) => {
@@ -772,22 +771,22 @@ export function useAnalysisAiState({
 
   const getLoadingMessage = () => {
     if (streamStatus.phase === 'requesting') {
-      return `Mở cổng linh thức tới tinh cầu AI, đang kết nối để luận giải ${palaceLabel}...`;
+      return `Đang kết nối tới AI để luận giải ${palaceLabel}...`;
     }
     if (streamStatus.phase === 'receiving') {
-      return `Tinh tú đang soi rọi... Đã nhận ${formatStreamSize(streamStatus.receivedChars)} dữ liệu luận cung...`;
+      return `Đang nhận kết quả (${formatStreamSize(streamStatus.receivedChars)})...`;
     }
     if (streamStatus.phase === 'retrying') {
-      return `Mạng vũ trụ chập chờn (${streamStatus.retryCode ?? 'error'}). Đang chuẩn bị thử lại lần ${streamStatus.attemptNumber}/${streamStatus.maxAttempts} sau ${formatRetryDelay(streamStatus.retryAfterMs)}...`;
+      return `Đang thử lại lần ${streamStatus.attemptNumber}/${streamStatus.maxAttempts} sau ${formatRetryDelay(streamStatus.retryAfterMs)}...`;
     }
     return '';
   };
 
   const getLoadingHint = () => {
     if (isThinkingHeavyModel(activeModel)) {
-      return 'Các mô hình có tư duy chuyên sâu (Pro/Reasoner/Opus) cần khoảng 10-30 giây để phân tích các tổ hợp sao phức tạp.';
+      return 'Model chuyên sâu có thể cần 10–30 giây để phân tích các tổ hợp sao.';
     }
-    return 'Các mô hình Flash phản hồi rất nhanh, thường dưới 10 giây.';
+    return 'Model phản hồi nhanh thường hoàn tất dưới 10 giây.';
   };
 
   const loadingMessage = getLoadingMessage();
@@ -796,7 +795,7 @@ export function useAnalysisAiState({
   const activeModelHealthText = formatHealthLabel(activeModelHealth);
   const activeModelLatencyText = activeModelHealth.averageLatencyMs
     ? `Độ trễ gần đây khoảng ${(activeModelHealth.averageLatencyMs / 1000).toFixed(1)} giây.`
-    : 'Hệ thống đang tích lũy dữ liệu ổn định cho model này.';
+    : 'Chưa có dữ liệu độ trễ cho model này.';
 
   return {
     apiKey,

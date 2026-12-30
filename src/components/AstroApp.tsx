@@ -1,12 +1,12 @@
 /**
  * AstroApp.tsx
- * Thành phần chính gắn kết (Mount) toàn bộ phần Logic với giao diện ở index.astro
+ * Thành phần gắn kết luồng chính: nhập thông tin → mệnh bàn → tra cứu → luận giải AI.
  */
 import React, { Suspense, lazy, startTransition, useEffect, useState } from 'react';
 import { BirthForm, type BirthInfo } from './BirthForm';
 import type { ZiweiChart, PalaceName } from '../core/types/ZiweiTypes';
 import { ChartWorkerService } from '../services/ChartWorkerService';
-import { CosmicLoading } from './CosmicLoading';
+import { Icon } from './ui/Icon';
 
 const ZiWeiBoard = lazy(async () => {
   const module = await import('./ZiWeiBoard');
@@ -18,10 +18,17 @@ const AnalysisPanel = lazy(async () => {
   return { default: module.AnalysisPanel };
 });
 
-const SECTION_SCROLL_OPTIONS: ScrollIntoViewOptions = {
+const ANALYSIS_SCROLL_OPTIONS: ScrollIntoViewOptions = {
   behavior: 'smooth',
   block: 'start',
 };
+
+function getScrollOptions(): ScrollIntoViewOptions {
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return { behavior: 'auto', block: 'start' };
+  }
+  return ANALYSIS_SCROLL_OPTIONS;
+}
 
 export const AstroApp: React.FC = () => {
   const [chart, setChart] = useState<ZiweiChart | null>(null);
@@ -31,25 +38,26 @@ export const AstroApp: React.FC = () => {
   const [shouldLoadAnalysisPanel, setShouldLoadAnalysisPanel] = useState(false);
 
   const handleGenerateChart = (info: BirthInfo) => {
+    if (isLoading) {
+      return;
+    }
+
     void (async () => {
       setIsLoading(true);
       setError('');
 
       try {
-        // Chạy song song: vừa tính toán mệnh bàn thông qua Worker vừa giữ màn hình Loading chạy mượt mà ~2.6 giây để tạo hiệu ứng hiệu chuẩn thiên văn
-        const [newChart] = await Promise.all([
-          ChartWorkerService.buildChart(info),
-          new Promise(resolve => setTimeout(resolve, 2600))
-        ]);
+        const newChart = await ChartWorkerService.buildChart(info);
 
         startTransition(() => {
           setActivePalace(undefined);
           setShouldLoadAnalysisPanel(false);
           setChart(newChart);
         });
-
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Có lỗi xảy ra khi tính toán mệnh bàn';
+        const message = err instanceof Error
+          ? err.message
+          : 'Không thể tính toán mệnh bàn. Vui lòng thử lại.';
         setError(message);
       } finally {
         setIsLoading(false);
@@ -62,29 +70,46 @@ export const AstroApp: React.FC = () => {
       setActivePalace(undefined);
       setShouldLoadAnalysisPanel(false);
       setChart(null);
+      setError('');
     });
   };
-
-  const boardLoadingFallback = (
-    <div className="py-10 text-center text-white/55 text-sm">
-      Đang tải giao diện mệnh bàn...
-    </div>
-  );
-
-  const analysisLoadingFallback = (
-    <div className="py-8 text-center text-white/45 text-sm">
-      Đang chuẩn bị khung luận giải...
-    </div>
-  );
 
   const handleLoadAnalysisPanel = () => {
     setShouldLoadAnalysisPanel(true);
   };
 
   const handlePalaceClick = (palaceName: PalaceName) => {
-    setShouldLoadAnalysisPanel(true);
     setActivePalace(palaceName === activePalace ? undefined : palaceName);
   };
+
+  const handleAnalyzePalace = (palaceName: PalaceName) => {
+    setActivePalace(palaceName);
+    setShouldLoadAnalysisPanel(true);
+    window.setTimeout(() => {
+      document.getElementById('section-ai')?.scrollIntoView(getScrollOptions());
+    }, 80);
+  };
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('tuviai:view-change', {
+      detail: { hasChart: Boolean(chart) },
+    }));
+  }, [chart]);
+
+  useEffect(() => {
+    const handleOpenAnalysis = () => {
+      if (!chart) {
+        return;
+      }
+      setShouldLoadAnalysisPanel(true);
+      window.setTimeout(() => {
+        document.getElementById('section-ai')?.scrollIntoView(getScrollOptions());
+      }, 60);
+    };
+
+    window.addEventListener('tuviai:open-analysis', handleOpenAnalysis);
+    return () => window.removeEventListener('tuviai:open-analysis', handleOpenAnalysis);
+  }, [chart]);
 
   useEffect(() => {
     if (!chart) {
@@ -92,42 +117,78 @@ export const AstroApp: React.FC = () => {
     }
 
     requestAnimationFrame(() => {
-      document.getElementById('section-board')?.scrollIntoView(SECTION_SCROLL_OPTIONS);
+      document.getElementById('section-board')?.scrollIntoView(getScrollOptions());
     });
   }, [chart]);
 
-  return (
-    <div className="w-full flex flex-col items-center gap-14 px-0">
-      {isLoading && <CosmicLoading />}
+  const boardLoadingFallback = (
+    <div className="loading-inline mx-auto" role="status">
+      <span className="spinner" aria-hidden="true"></span>
+      <span>Đang tải giao diện mệnh bàn...</span>
+    </div>
+  );
 
+  const analysisLoadingFallback = (
+    <div className="analysis-loading-inline" role="status">
+      <span className="spinner" aria-hidden="true"></span>
+      <p>Đang chuẩn bị phần luận giải...</p>
+    </div>
+  );
+
+  return (
+    <div className="app-stack">
       {!chart && (
-        <section className="flex justify-center w-full px-0">
+        <section className="w-full" aria-label="Nhập thông tin sinh">
           <BirthForm onSubmit={handleGenerateChart} isLoading={isLoading} />
+
+          {isLoading && (
+            <div className="loading-inline" role="status" aria-live="polite">
+              <span className="spinner" aria-hidden="true"></span>
+              <span>Đang tính toán lá số từ ngày giờ bạn đã nhập...</span>
+            </div>
+          )}
+
+          {error && (
+            <div className="mx-auto mt-4 w-full max-w-[780px] alert alert-error" role="alert">
+              <Icon name="alert" />
+              <div>
+                <p className="m-0 font-semibold">Chưa thể lập lá số</p>
+                <p className="mt-1 mb-0">{error}</p>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
-      {/* Hiển thị Mệnh Bàn */}
       {chart && (
-        <section id="section-board" className="animate-fade-up flex flex-col items-center w-full">
-          {/* Constrain width to match Grid for perfect alignment */}
-          <div className="max-w-[800px] w-full flex justify-between items-end mb-4 px-2">
-            <h3 className="text-3xl font-serif-sc text-gold">Mệnh Bàn Tử Vi</h3>
-            <button
-              onClick={handleResetChart}
-              className="text-white/55 hover:text-gold text-xs px-3 py-1.5 rounded-sm transition-colors border border-white/10 hover:border-gold/30"
-            >
-              ← Về trang nhập
-            </button>
+        <section id="section-board" className="board-shell">
+          <div className="board-header">
+            <div>
+              <p className="eyebrow">Kết quả</p>
+              <h2 className="board-title">Mệnh bàn Tử Vi</h2>
+            </div>
+            <div className="board-tools">
+              <button
+                type="button"
+                onClick={handleResetChart}
+                className="btn btn-secondary btn-sm"
+              >
+                <Icon name="arrow-left" size={16} />
+                Đổi thông tin
+              </button>
+            </div>
           </div>
+
           <Suspense fallback={boardLoadingFallback}>
             <ZiWeiBoard
               chart={chart}
               activePalace={activePalace}
               onPalaceClick={handlePalaceClick}
+              onAnalyzePalace={handleAnalyzePalace}
             />
           </Suspense>
 
-          <div className="mt-8 w-full">
+          <div id="section-ai" className="analysis-section">
             {shouldLoadAnalysisPanel ? (
               <Suspense fallback={analysisLoadingFallback}>
                 <AnalysisPanel
@@ -139,31 +200,31 @@ export const AstroApp: React.FC = () => {
                 />
               </Suspense>
             ) : (
-              <div className="max-w-[1200px] mx-auto py-8">
-                <div className="flex flex-col gap-4 rounded-sm border border-white/8 bg-white/[0.02] px-5 py-6 sm:px-6">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.22em] text-white/35">Trợ lý AI</p>
-                    <h4 className="mt-2 text-lg text-gold font-serif-sc">Luận giải được tải khi bạn thực sự cần</h4>
-                  </div>
-                  <p className="max-w-3xl text-sm text-white/62 leading-relaxed">
-                    Mệnh bàn đã sẵn sàng hoàn toàn ở phía client. Khối AI được trì hoãn để giảm tải JavaScript ban đầu và chỉ nạp khi bạn bấm mở hoặc chọn một cung để đào sâu.
+              <div className="analysis-teaser surface">
+                <div className="analysis-teaser-copy">
+                  <p className="eyebrow">Luận giải AI</p>
+                  <h3 className="section-title mt-1.5 text-[length:1.2rem]">
+                    Cần góc nhìn sâu hơn?
+                  </h3>
+                  <p className="section-desc">
+                    Mở phần luận giải để xem tổng quan hoặc đào sâu cung đang chọn.
+                    Bạn chỉ cần API Key riêng và có thể khóa lại bất cứ lúc nào.
                   </p>
-                  <div>
-                    <button
-                      type="button"
-                      onClick={handleLoadAnalysisPanel}
-                      className="btn-secondary"
-                    >
-                      Mở Trợ Lý AI
-                    </button>
-                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleLoadAnalysisPanel}
+                  className="btn btn-primary"
+                >
+                  <Icon name="sparkles" size={17} />
+                  Mở luận giải AI
+                </button>
               </div>
             )}
           </div>
 
-          <p className="text-center text-white/40 mt-10 text-xs">
-            Mệnh bàn tính toán chính xác 100% offline. Phần luận giải do AI thực hiện.
+          <p className="mt-6 text-center text-xs text-[var(--color-text-subtle)]">
+            Mệnh bàn được tính toán trên thiết bị. Phần luận giải do AI hỗ trợ.
           </p>
         </section>
       )}
