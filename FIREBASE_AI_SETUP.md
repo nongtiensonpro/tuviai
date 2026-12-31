@@ -41,9 +41,20 @@ Trong GitHub repo → **Settings → Secrets and variables → Actions → Varia
 
 Workflow `.github/workflows/deploy.yml` đã truyền các biến này vào lúc build. Không cần đưa Gemini API Key vào GitHub Secrets.
 
+## 3.1. Replay protection & localhost
+
+- Project đang bật **App Check replay protection** cho Firebase AI Logic, nên code phải khởi tạo AI bằng `useLimitedUseAppCheckTokens: true` để mỗi request lấy một limited-use token mới. Nếu bỏ tùy chọn này, API trả `401 Firebase App Check token is invalid`.
+- `PUBLIC_FIREBASE_APP_CHECK_SITE_KEY` là key production, chỉ hợp lệ cho domain đã đăng ký (ví dụ `nongtiensonpro.github.io`). Chạy `npm run dev` trên `localhost`/`127.0.0.1` sẽ bị `appCheck/recaptcha-error` nếu dùng key này.
+- Muốn test hosted AI ở local:
+  1. Trong `src/services/FirebaseAiService.ts`, debug provider chỉ bật khi `IS_DEV_BUILD` và có `PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN`.
+  2. Đặt `PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN=true` trong `.env.local` để SDK in debug token ra console, hoặc dán token debug đã đăng ký.
+  3. Vào Firebase Console → App Check → Apps → Web app → Manage debug tokens, thêm debug token đó.
+  4. Khởi động lại dev server và tải lại trang. Nếu đổi cấu hình App Check trên Console, nhớ reload page vì Web SDK có thể tạm khóa provider sau lỗi 403/404.
+
 ## 4. Hành vi trên giao diện
 
 - Người dùng mở luận giải AI: mặc định dùng **lượt miễn phí**, không cần nhập key.
+- Khi App Check lỗi, kiểm tra tab Console: lỗi `appCheck/recaptcha-error` thường do domain chưa được thêm vào reCAPTCHA Enterprise key (nhất là `localhost`), còn `401 Firebase App Check token is invalid` thường do thiếu `useLimitedUseAppCheckTokens: true` khi replay protection đang bật.
 - Khi hosted hết quota / bị rate limit / App Check lỗi:
   - Hiển thị thông báo thân thiện.
   - Cho chọn **Dùng API Key của tôi** (BYOK hiện có) hoặc **Để sau** / **Thử lại**.

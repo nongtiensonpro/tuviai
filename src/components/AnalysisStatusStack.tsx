@@ -31,6 +31,8 @@ function getHostedLimitTitle(errorCode: string): string {
       return 'Lượt luận giải miễn phí đã tạm hết';
     case 'rate_limited':
       return 'Dịch vụ miễn phí đang giới hạn tốc độ';
+    case 'app_check_failed':
+      return 'Chưa xác minh được App Check';
     default:
       return 'Dịch vụ AI miễn phí chưa sẵn sàng';
   }

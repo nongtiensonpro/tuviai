@@ -278,7 +278,7 @@ function toHostedUiError(error: UiErrorState): UiErrorState {
       return {
         ...error,
         message: 'Chưa thể xác minh phiên truy cập cho dịch vụ AI miễn phí.',
-        suggestion: 'Bạn có thể thử lại, hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
+        suggestion: 'Hãy thử tải lại trang hoặc kiểm tra domain App Check; nếu chạy local cần debug token. Hoặc dùng API Key Gemini riêng để tiếp tục ngay.',
       };
     case 'hosted_unavailable':
       return {

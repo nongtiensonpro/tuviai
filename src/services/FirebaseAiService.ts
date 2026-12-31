@@ -328,7 +328,7 @@ function createHostedError(
     app_check_failed: {
       message: 'Chưa xác minh được ứng dụng với Firebase App Check.',
       retryable: false,
-      suggestedAction: 'Bạn có thể thử lại sau, hoặc dùng API Key riêng để tiếp tục.',
+      suggestedAction: 'Hãy thử tải lại trang hoặc kiểm tra domain App Check; nếu chạy local cần debug token. Hoặc dùng API Key Gemini riêng để tiếp tục.',
     },
     hosted_unavailable: {
       message: 'Dịch vụ Gemini miễn phí chưa sẵn sàng.',
@@ -533,7 +533,12 @@ function ensureAppCheck(app: FirebaseApp): void {
     const globalScope = globalThis as typeof globalThis & {
       FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string;
     };
-    globalScope.FIREBASE_APPCHECK_DEBUG_TOKEN = FIREBASE_APP_CHECK_DEBUG_TOKEN;
+    // Biến môi trường luôn là string. Nếu người dùng đặt "true", phải chuyển
+    // thành boolean true để SDK tự sinh token debug; nếu không SDK sẽ hiểu
+    // nhầm chuỗi "true" là một token debug cố định.
+    globalScope.FIREBASE_APPCHECK_DEBUG_TOKEN = /^(true|1)$/i.test(FIREBASE_APP_CHECK_DEBUG_TOKEN)
+      ? true
+      : FIREBASE_APP_CHECK_DEBUG_TOKEN;
   }
 
   try {
@@ -582,7 +587,13 @@ async function ensureFirebaseRuntime(): Promise<FirebaseRuntime> {
       }
     }
 
-    const ai = getAI(app, { backend: new GoogleAIBackend() });
+    // Firebase AI Logic đang bật App Check replay protection: mỗi request phải
+    // dùng limited-use token mới. Nếu dùng session token thường, backend trả
+    // 401 "Firebase App Check token is invalid".
+    const ai = getAI(app, {
+      backend: new GoogleAIBackend(),
+      useLimitedUseAppCheckTokens: true,
+    });
     return { app, ai, auth };
   })().catch((error: unknown) => {
     runtimePromise = null;
