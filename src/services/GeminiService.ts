@@ -37,6 +37,8 @@ export interface GeminiChatOptions {
   onRetryAttempt?: (attempt: AiRetryAttempt) => void;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
+  /** Lá số gốc hiện tại để follow-up vẫn tra cứu được đủ 12 cung */
+  chart?: ZiweiChart;
 }
 
 const DEFAULT_ANALYZE_TIMEOUT_MS = 45_000;
@@ -497,7 +499,7 @@ export class GeminiService {
           try {
             const response = await ai.models.generateContent({
               model: modelName,
-              contents: PromptBuilder.buildFollowUpPrompt(thread, msg),
+              contents: PromptBuilder.buildFollowUpPrompt(thread, msg, options?.chart),
               config: {
                 systemInstruction: PromptBuilder.buildFollowUpSystemInstruction(),
                 temperature: 0.7,

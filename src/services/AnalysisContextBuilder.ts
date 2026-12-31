@@ -1,12 +1,15 @@
-import { getStarNguHanh } from '../core/astrology/NguHanhEngine';
 import type {
   AnalysisBridgeContext,
+  AiBirthDetails,
+  AiPalaceReference,
   AiPalaceSnapshot,
+  AiSihuaSummaryItem,
   AnalysisFocusContext,
   AnalysisPromptContext,
   Palace,
   PalaceName,
   Star,
+  StarCategory,
   ZiweiChart,
   NguHanh,
   StarBrightness,
@@ -47,47 +50,87 @@ export function getBrightnessText(brightness: StarBrightness): string {
   }
 }
 
-function formatMainStar(star: Star): string {
-  const element = getStarNguHanh(star.name);
-  const brightnessVal = getBrightnessText(star.brightness);
-  const brightness = brightnessVal ? ` - ${brightnessVal}` : '';
-  const sihua = star.sihua ? ` [Hóa ${star.sihua}]` : '';
+const STAR_CATEGORY_LABELS: Record<StarCategory, string> = {
+  main: 'chính tinh',
+  cat: 'cát tinh',
+  sha: 'sát tinh',
+  fixed: 'sao cố định',
+  support: 'phụ tinh hỗ trợ',
+  other: 'tạp diệu',
+};
 
-  return `${star.name} (${element}${brightness})${sihua}`;
+const NHI_HOP_CHI_INDICES = [1, 0, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2] as const;
+
+function formatBrightness(star: Star): string {
+  const brightnessText = getBrightnessText(star.brightness);
+  return brightnessText ? `; ${brightnessText} (${star.brightness})` : '';
+}
+
+function formatMainStar(star: Star): string {
+  const sihua = star.sihua ? `; Hóa ${star.sihua}` : '';
+  return `${star.name} [hành ${star.nguHanh}${formatBrightness(star)}${sihua}]`;
 }
 
 function formatAuxStar(star: Star): string {
-  const element = getStarNguHanh(star.name);
-  const sihua = star.sihua ? ` [Hóa ${star.sihua}]` : '';
-
-  return `${star.name} (${element})${sihua}`;
+  const sihua = star.sihua ? `; Hóa ${star.sihua}` : '';
+  return `${star.name} [${STAR_CATEGORY_LABELS[star.category]}; hành ${star.nguHanh}${formatBrightness(star)}${sihua}]`;
 }
 
 function formatSihuaSummary(palace: Palace): string[] {
-  return palace.sihua.map(trigger => `${trigger.starName} Hóa ${trigger.type}`);
+  return palace.sihua.map(trigger =>
+    `${trigger.starName} Hóa ${trigger.type}${trigger.fromYear ? ' (bản mệnh theo năm sinh)' : ''}`,
+  );
 }
 
-function buildPalaceSnapshot(palace: Palace): AiPalaceSnapshot {
+function buildPalaceReference(palace: Palace): AiPalaceReference {
   return {
     palaceName: palace.palaceName,
     diaChi: palace.chi,
+  };
+}
+
+function buildPalaceSnapshot(palace: Palace, palaces: Palace[]): AiPalaceSnapshot {
+  const palaceAt = (chiIndex: number): Palace => palaces[(chiIndex + 12) % 12]!;
+  const oppositePalace = palaceAt(palace.chiIndex + 6);
+  const borrowedFrom = palace.borrowedStars.length > 0
+    ? buildPalaceReference(oppositePalace)
+    : undefined;
+
+  return {
+    palaceName: palace.palaceName,
+    chiIndex: palace.chiIndex,
+    diaChi: palace.chi,
+    thienCan: palace.can,
+    canChi: `${palace.can} ${palace.chi}`,
     nguHanh: getChiNguHanh(palace.chi),
     mainStars: palace.mainStars.map(formatMainStar),
-    auxStars: palace.auxStars
-      .filter(star => !['Tuần Không', 'Triệt Không', 'Tuần', 'Triệt'].includes(star.name))
-      .map(formatAuxStar),
-    borrowedMainStars: palace.borrowedStars.map(star => {
-      const formatted = formatMainStar(star);
-      return `${formatted} (mượn từ cung xung chiếu)`;
-    }),
+    // Không lọc Tuần/Triệt hoặc sao nhỏ: prompt phải nhận đúng toàn bộ
+    // danh sách phụ tinh mà engine đã an, kèm loại sao, hành và độ sáng.
+    auxStars: palace.auxStars.map(formatAuxStar),
+    borrowedMainStars: palace.borrowedStars.map(star =>
+      `${formatMainStar(star)} (mượn từ ${oppositePalace.palaceName} tại ${oppositePalace.chi})`,
+    ),
+    borrowedFrom,
     sihua: formatSihuaSummary(palace),
     trangSinh: palace.trangSinh,
-    boldIndex: undefined, // property not in snapshot, omit
     daiHan: palace.daiHan,
+    tieuHan: palace.tieuHan,
     isThanPalace: palace.isThanPalace,
     hasTuanKhong: palace.hasTuanKhong,
     hasTrietKhong: palace.hasTrietKhong,
-  } as unknown as AiPalaceSnapshot;
+    relations: {
+      xungChieu: buildPalaceReference(oppositePalace),
+      tamHop: [
+        buildPalaceReference(palaceAt(palace.chiIndex + 4)),
+        buildPalaceReference(palaceAt(palace.chiIndex + 8)),
+      ],
+      nhiHop: buildPalaceReference(palaceAt(NHI_HOP_CHI_INDICES[palace.chiIndex] ?? palace.chiIndex)),
+      giapCung: [
+        buildPalaceReference(palaceAt(palace.chiIndex - 1)),
+        buildPalaceReference(palaceAt(palace.chiIndex + 1)),
+      ],
+    },
+  };
 }
 
 function describeStarGroup(label: string, stars: string[]): string {
@@ -162,9 +205,11 @@ function buildFocusContext(
   const tamHopPalaces = getTamHopPalaces(targetPalace, chart.palaces);
   const oppositePalace = chart.palaces[(targetPalace.chiIndex + 6) % 12];
 
-  const targetSnapshot = buildPalaceSnapshot(targetPalace);
-  const tamHopSnapshots = tamHopPalaces.map(buildPalaceSnapshot);
-  const oppositeSnapshot = oppositePalace ? buildPalaceSnapshot(oppositePalace) : undefined;
+  const targetSnapshot = buildPalaceSnapshot(targetPalace, chart.palaces);
+  const tamHopSnapshots = tamHopPalaces.map(palace => buildPalaceSnapshot(palace, chart.palaces));
+  const oppositeSnapshot = oppositePalace
+    ? buildPalaceSnapshot(oppositePalace, chart.palaces)
+    : undefined;
 
   const focusHighlights = [
     `Cung ${targetSnapshot.palaceName} tọa ${targetSnapshot.diaChi}; ${describeStarGroup('chính tinh', targetSnapshot.mainStars)}; ${describeStarGroup('phụ tinh', targetSnapshot.auxStars)}.`,
@@ -217,12 +262,12 @@ function buildChartHighlights(chart: ZiweiChart): string[] {
   ];
 
   if (menhPalace) {
-    highlights.push(`Cung Mệnh: ${describePalace(buildPalaceSnapshot(menhPalace))}.`);
+    highlights.push(`Cung Mệnh: ${describePalace(buildPalaceSnapshot(menhPalace, chart.palaces))}.`);
   }
 
   if (quanLocPalace && taiBachPalace) {
     highlights.push(
-      `Trục sự nghiệp - tài lộc: ${describePalace(buildPalaceSnapshot(quanLocPalace))}. ${describePalace(buildPalaceSnapshot(taiBachPalace))}.`,
+      `Trục sự nghiệp - tài lộc: ${describePalace(buildPalaceSnapshot(quanLocPalace, chart.palaces))}. ${describePalace(buildPalaceSnapshot(taiBachPalace, chart.palaces))}.`,
     );
   }
 
@@ -264,7 +309,7 @@ function buildKeyPalaces(chart: ZiweiChart): AiPalaceSnapshot[] {
   return uniquePalaceNames(importantNames)
     .map(name => chart.palaces.find(palace => palace.palaceName === name))
     .filter((palace): palace is Palace => !!palace)
-    .map(buildPalaceSnapshot);
+    .map(palace => buildPalaceSnapshot(palace, chart.palaces));
 }
 
 function buildFocusPalaces(
@@ -278,11 +323,72 @@ function buildFocusPalaces(
   return uniquePalaceNames(focusContext.referencedPalaces)
     .map(name => chart.palaces.find(palace => palace.palaceName === name))
     .filter((palace): palace is Palace => !!palace)
-    .map(buildPalaceSnapshot);
+    .map(palace => buildPalaceSnapshot(palace, chart.palaces));
 }
 
 function buildAll12Palaces(chart: ZiweiChart): AiPalaceSnapshot[] {
-  return chart.palaces.map(buildPalaceSnapshot);
+  return chart.palaces.map(palace => buildPalaceSnapshot(palace, chart.palaces));
+}
+
+function padTimePart(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function buildBirthDetails(chart: ZiweiChart): AiBirthDetails {
+  const solar = chart.solarDate;
+  const lunar = chart.lunarDate;
+  const solarMinute = solar.minute ?? 0;
+  const trueSolarTime = typeof solar.trueSolarHour === 'number'
+    ? `${padTimePart(solar.trueSolarHour)}:${padTimePart(solar.trueSolarMinute ?? 0)}`
+    : undefined;
+
+  return {
+    solarDate: `${padTimePart(solar.day)}/${padTimePart(solar.month)}/${solar.year}`,
+    solarTime: `${padTimePart(solar.hour)}:${padTimePart(solarMinute)}`,
+    solarHour: solar.hour,
+    solarMinute,
+    lunarDate: `${padTimePart(lunar.day)}/${padTimePart(lunar.month)}/${lunar.year}${lunar.isLeap ? ' (tháng nhuận)' : ''}`,
+    lunarHourChi: lunar.hourChi,
+    lunarMonthForStarring: lunar.monthForStarring,
+    isLeapMonth: lunar.isLeap,
+    isEarlyZiAdjusted: lunar.isEarlyZiAdjusted ?? false,
+    earlyZiMode: solar.earlyZiMode ?? 'next_day',
+    leapMonthMode: solar.leapMonthMode ?? 'first_half',
+    birthPlace: solar.birthPlace,
+    longitude: solar.longitude,
+    timezoneUsed: solar.timezoneUsed,
+    trueSolarTimeApplied: solar.isTrueSolarTimeApplied ?? false,
+    trueSolarTime,
+    eotMinutes: solar.eot,
+    longitudeOffsetMinutes: solar.longitudeOffset,
+    totalOffsetMinutes: solar.totalOffset,
+    historicalTimezoneApplied: solar.isHistoricalTimezoneApplied ?? false,
+  };
+}
+
+function buildSihuaSummary(chart: ZiweiChart): AiSihuaSummaryItem[] {
+  return chart.palaces.flatMap(palace =>
+    palace.sihua.map(trigger => ({
+      starName: trigger.starName,
+      type: trigger.type,
+      palaceName: palace.palaceName,
+      diaChi: palace.chi,
+      fromYear: trigger.fromYear,
+    })),
+  );
+}
+
+function buildDataScope() {
+  return {
+    chartType: 'natal' as const,
+    description: 'Mệnh bàn năm sinh theo Nam Tông (Tam Hợp). chartFacts.all12Palaces là nguồn dữ kiện chuẩn; derivedSignals chỉ là các điểm nhấn giúp xác định thứ tự ưu tiên khi đọc.',
+    limitations: [
+      'Không có bảng sao lưu niên, lưu nguyệt, lưu nhật hoặc tự hóa theo hạn; không tự bổ sung các lớp sao này.',
+      'daiHan là tuổi bắt đầu đại hạn tại cung. Không suy ra năm Dương lịch hoặc diễn biến một năm cụ thể nếu không có dữ kiện năm xem hạn.',
+      'tieuHan chỉ được sử dụng khi trường này xuất hiện trong snapshot của cung; nếu vắng mặt thì coi như chưa được cung cấp.',
+      'borrowedMainStars là chính tinh mượn từ cung xung chiếu của cung vô chính diệu, không phải chính tinh tọa thủ thực tế tại bản cung.',
+    ],
+  };
 }
 
 export class AnalysisContextBuilder {
@@ -293,6 +399,7 @@ export class AnalysisContextBuilder {
     bridgeContext?: AnalysisBridgeContext,
   ): AnalysisPromptContext {
     const thanPalace = chart.palaces.find(palace => palace.isThanPalace);
+    const menhPalace = chart.palaces[chart.cungMenhIndex];
     const focusContext = buildFocusContext(chart, targetPalaceName);
     const focusPalaces = buildFocusPalaces(chart, focusContext);
 
@@ -311,15 +418,21 @@ export class AnalysisContextBuilder {
           gioiTinh: chart.gender === 'male' ? 'Nam' : 'Nữ',
           banMenh: chart.banMenh,
           nguHanhCuc: chart.tenCuc,
+          nguHanhCucSo: chart.nguHanhCuc,
           amDuongLy: chart.amDuongLy,
           amDuongNamNu: chart.amDuongNamNu,
           menhCucSinhKhac: chart.menhCucSinhKhac,
           menhChu: chart.menhChu,
           thanChu: chart.thanChu,
           cungMenh: chart.cungMenhChi,
+          cungMenhCanChi: menhPalace ? `${menhPalace.can} ${menhPalace.chi}` : chart.cungMenhChi,
           cungThan: chart.cungThanChi,
+          cungThanCanChi: thanPalace ? `${thanPalace.can} ${thanPalace.chi}` : chart.cungThanChi,
           thanCuTaiCung: thanPalace?.palaceName ?? 'Mệnh',
         },
+        birthDetails: buildBirthDetails(chart),
+        dataScope: buildDataScope(),
+        sihuaSummary: buildSihuaSummary(chart),
         keyPalaces: buildKeyPalaces(chart),
         all12Palaces: buildAll12Palaces(chart),
         ...(focusPalaces ? { focusPalaces } : {}),
@@ -332,7 +445,48 @@ export class AnalysisContextBuilder {
     };
   }
 
-  static stringifyContext(context: AnalysisPromptContext): string {
-    return JSON.stringify(context, null, 2);
+  /** Bản tham chiếu chỉ gồm dữ kiện lá số, dùng kèm bộ nhớ trong follow-up chat */
+  static stringifyChartReference(chart: ZiweiChart): string {
+    const context = this.buildInitialAnalysisContext(chart);
+    const {
+      keyPalaces: _keyPalaces,
+      focusPalaces: _focusPalaces,
+      ...chartFacts
+    } = context.chartFacts;
+
+    return JSON.stringify({ chartFacts }, null, 2);
+  }
+
+  static stringifyContext(
+    context: AnalysisPromptContext,
+    options?: { compactForPrompt?: boolean },
+  ): string {
+    if (!options?.compactForPrompt) {
+      return JSON.stringify(context, null, 2);
+    }
+
+    // Các snapshot trọng tâm vẫn hữu ích cho thread memory nội bộ nhưng đã có
+    // trong all12Palaces. Bỏ chúng khỏi payload gửi AI để mỗi cung chỉ xuất
+    // hiện một lần; giữ lại highlight và danh sách cung liên quan để neo focus.
+    const {
+      keyPalaces: _keyPalaces,
+      focusPalaces: _focusPalaces,
+      ...chartFacts
+    } = context.chartFacts;
+    const {
+      targetPalace: _targetPalace,
+      tamHopPalaces: _tamHopPalaces,
+      oppositePalace: _oppositePalace,
+      ...focusContext
+    } = context.derivedSignals.focusContext;
+
+    return JSON.stringify({
+      ...context,
+      chartFacts,
+      derivedSignals: {
+        ...context.derivedSignals,
+        focusContext,
+      },
+    }, null, 2);
   }
 }

@@ -20,6 +20,9 @@ describe('AnalysisContextBuilder', () => {
     );
 
     expect(context.chartFacts.basicInfo.thanCuTaiCung).toBe('Quan Lộc');
+    expect(context.chartFacts.basicInfo.nguHanhCucSo).toBe(4);
+    expect(context.chartFacts.basicInfo.cungMenhCanChi).toBe('Giáp Dần');
+    expect(context.chartFacts.basicInfo.cungThanCanChi).toBe('Giáp Tuất');
 
     expect(context.derivedSignals.focusContext.referencedPalaces).toEqual(
       expect.arrayContaining(['Mệnh', 'Tài Bạch', 'Quan Lộc', 'Thiên Di']),
@@ -81,5 +84,109 @@ describe('AnalysisContextBuilder', () => {
     // Index 0 must be Tý, Index 11 must be Hợi
     expect(context.chartFacts.all12Palaces[0].diaChi).toBe('Tý');
     expect(context.chartFacts.all12Palaces[11].diaChi).toBe('Hợi');
+  });
+
+  it('includes Can Chi, full palace relations, borrowed-star origin and a Sihua index', () => {
+    const context = AnalysisContextBuilder.buildInitialAnalysisContext(createMockChart(), 'Mệnh');
+    const menh = context.chartFacts.all12Palaces.find(palace => palace.palaceName === 'Mệnh');
+
+    expect(menh).toMatchObject({
+      canChi: 'Giáp Dần',
+      thienCan: 'Giáp',
+      relations: {
+        xungChieu: { palaceName: 'Thiên Di', diaChi: 'Thân' },
+        tamHop: [
+          { palaceName: 'Tài Bạch', diaChi: 'Ngọ' },
+          { palaceName: 'Quan Lộc', diaChi: 'Tuất' },
+        ],
+        nhiHop: { palaceName: 'Điền Trạch', diaChi: 'Hợi' },
+        giapCung: [
+          { palaceName: 'Phụ Mẫu', diaChi: 'Sửu' },
+          { palaceName: 'Huynh Đệ', diaChi: 'Mão' },
+        ],
+      },
+    });
+
+    const tuTuc = context.chartFacts.all12Palaces.find(palace => palace.palaceName === 'Tử Tức');
+    expect(tuTuc?.borrowedFrom).toEqual({ palaceName: 'Điền Trạch', diaChi: 'Hợi' });
+    expect(tuTuc?.borrowedMainStars[0]).toContain('mượn từ Điền Trạch tại Hợi');
+
+    expect(context.chartFacts.sihuaSummary).toEqual([
+      expect.objectContaining({ starName: 'Tử Vi', type: 'Khoa', palaceName: 'Mệnh', diaChi: 'Dần' }),
+      expect.objectContaining({ starName: 'Vũ Khúc', type: 'Lộc', palaceName: 'Tài Bạch', diaChi: 'Ngọ' }),
+      expect.objectContaining({ starName: 'Liêm Trinh', type: 'Quyền', palaceName: 'Quan Lộc', diaChi: 'Tuất' }),
+    ]);
+  });
+
+  it('preserves birth-time corrections, lunar conventions, Tieu Han and every auxiliary star', () => {
+    const chart = createMockChart();
+    Object.assign(chart.solarDate, {
+      minute: 37,
+      birthPlace: 'Đà Nẵng',
+      longitude: 108.2,
+      timezoneUsed: 7,
+      eot: -3.25,
+      longitudeOffset: 4.4,
+      totalOffset: 1.15,
+      trueSolarHour: 10,
+      trueSolarMinute: 52,
+      isHistoricalTimezoneApplied: true,
+      isTrueSolarTimeApplied: true,
+      earlyZiMode: 'same_day',
+      leapMonthMode: 'none',
+    });
+    chart.lunarDate.isLeap = true;
+    chart.lunarDate.monthForStarring = 6;
+    chart.lunarDate.isEarlyZiAdjusted = true;
+    chart.palaces[2]!.tieuHan = 'Tiểu hạn tại Mệnh';
+    chart.palaces[2]!.auxStars.push({
+      name: 'Tuần Không',
+      category: 'other',
+      nguHanh: 'Thổ',
+      brightness: 'V',
+      palaceIndex: 2,
+    });
+
+    const context = AnalysisContextBuilder.buildInitialAnalysisContext(chart);
+
+    expect(context.chartFacts.birthDetails).toEqual(expect.objectContaining({
+      solarTime: '11:37',
+      solarMinute: 37,
+      lunarMonthForStarring: 6,
+      isLeapMonth: true,
+      isEarlyZiAdjusted: true,
+      earlyZiMode: 'same_day',
+      leapMonthMode: 'none',
+      birthPlace: 'Đà Nẵng',
+      longitude: 108.2,
+      timezoneUsed: 7,
+      trueSolarTimeApplied: true,
+      trueSolarTime: '10:52',
+      eotMinutes: -3.25,
+      longitudeOffsetMinutes: 4.4,
+      totalOffsetMinutes: 1.15,
+      historicalTimezoneApplied: true,
+    }));
+
+    const menh = context.chartFacts.all12Palaces.find(palace => palace.palaceName === 'Mệnh');
+    expect(menh?.tieuHan).toBe('Tiểu hạn tại Mệnh');
+    expect(menh?.auxStars.some(star => star.includes('Tuần Không') && star.includes('Vượng (V)'))).toBe(true);
+    expect(context.chartFacts.dataScope.limitations.join(' ')).toContain('Không có bảng sao lưu niên');
+  });
+
+  it('can serialize a compact prompt without duplicating full palace snapshots', () => {
+    const context = AnalysisContextBuilder.buildInitialAnalysisContext(createMockChart(), 'Mệnh');
+    const fullJson = AnalysisContextBuilder.stringifyContext(context);
+    const compactJson = AnalysisContextBuilder.stringifyContext(context, { compactForPrompt: true });
+
+    expect(fullJson).toContain('"keyPalaces"');
+    expect(compactJson).toContain('"all12Palaces"');
+    expect(compactJson).toContain('"focusHighlights"');
+    expect(compactJson).toContain('"referencedPalaces"');
+    expect(compactJson).not.toContain('"keyPalaces"');
+    expect(compactJson).not.toContain('"focusPalaces"');
+    expect(compactJson).not.toContain('"targetPalace":');
+    expect(compactJson).not.toContain('"tamHopPalaces":');
+    expect(compactJson).not.toContain('"oppositePalace":');
   });
 });

@@ -775,6 +775,7 @@ export function useAnalysisAiState({
       const startedAt = Date.now();
       const aiResponse = await session.sendMessage(currentThread, userMessage, {
         abortSignal: abortController.signal,
+        chart,
       });
       AiTelemetryService.recordSuccess(modelName, Date.now() - startedAt);
 

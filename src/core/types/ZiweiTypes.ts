@@ -307,20 +307,80 @@ export interface AnalysisUserIntent {
   userQuestion?: string;
 }
 
-/** Snapshot rút gọn của một cung để đưa vào prompt */
-export interface AiPalaceSnapshot {
+/** Tham chiếu tối thiểu tới một cung, dùng để mô tả quan hệ trên mệnh bàn */
+export interface AiPalaceReference {
   palaceName: PalaceName;
   diaChi: TwoelveChi;
+}
+
+/** Mạng quan hệ của một cung; Tam hợp/Xung chiếu là chính, Nhị hợp/Giáp cung là bổ trợ */
+export interface AiPalaceRelations {
+  xungChieu: AiPalaceReference;
+  tamHop: AiPalaceReference[];
+  nhiHop: AiPalaceReference;
+  giapCung: AiPalaceReference[];
+}
+
+/** Snapshot đầy đủ của một cung để đưa vào prompt */
+export interface AiPalaceSnapshot {
+  palaceName: PalaceName;
+  chiIndex: number;
+  diaChi: TwoelveChi;
+  thienCan: TenCan;
+  canChi: string;
   nguHanh: NguHanh; // Hành của cung (Kim, Mộc, Thủy, Hỏa, Thổ)
   mainStars: string[];
   auxStars: string[];
   borrowedMainStars: string[];
+  borrowedFrom?: AiPalaceReference;
   sihua: string[];
   trangSinh: string;
   daiHan: number;
+  tieuHan?: string;
   isThanPalace: boolean;
   hasTuanKhong: boolean;
   hasTrietKhong: boolean;
+  relations: AiPalaceRelations;
+}
+
+/** Một dòng Tứ Hóa bản mệnh đã được định vị rõ trên mệnh bàn */
+export interface AiSihuaSummaryItem {
+  starName: string;
+  type: SihuaType;
+  palaceName: PalaceName;
+  diaChi: TwoelveChi;
+  fromYear: boolean;
+}
+
+/** Ngày giờ sinh và mọi hiệu chỉnh ảnh hưởng tới lá số đầu vào */
+export interface AiBirthDetails {
+  solarDate: string;
+  solarTime: string;
+  solarHour: number;
+  solarMinute: number;
+  lunarDate: string;
+  lunarHourChi: TwoelveChi;
+  lunarMonthForStarring: number;
+  isLeapMonth: boolean;
+  isEarlyZiAdjusted: boolean;
+  earlyZiMode: 'next_day' | 'same_day';
+  leapMonthMode: LeapMonthMode;
+  birthPlace?: string;
+  longitude?: number;
+  timezoneUsed?: number;
+  trueSolarTimeApplied: boolean;
+  trueSolarTime?: string;
+  eotMinutes?: number;
+  longitudeOffsetMinutes?: number;
+  totalOffsetMinutes?: number;
+  historicalTimezoneApplied: boolean;
+}
+
+/** Phạm vi dữ liệu thực sự có trong prompt để AI không tự suy diễn các lớp hạn */
+export interface AiAnalysisDataScope {
+  chartType: 'natal';
+  description: string;
+  limitations: string[];
 }
 
 /** Trọng tâm phân tích cho một cung đích */
@@ -345,18 +405,24 @@ export interface AnalysisPromptContext {
       gioiTinh: 'Nam' | 'Nữ';
       banMenh: string;
       nguHanhCuc: TenCuc;
+      nguHanhCucSo: NguHanhCuc;
       amDuongLy: AmDuongLy;
       amDuongNamNu: string;
       menhCucSinhKhac: MenhCucRelation;
       menhChu: string;
       thanChu: string;
       cungMenh: TwoelveChi;
+      cungMenhCanChi: string;
       cungThan: TwoelveChi;
+      cungThanCanChi: string;
       thanCuTaiCung: PalaceName;
     };
+    birthDetails: AiBirthDetails;
+    dataScope: AiAnalysisDataScope;
+    sihuaSummary: AiSihuaSummaryItem[];
     keyPalaces: AiPalaceSnapshot[];
     focusPalaces?: AiPalaceSnapshot[];
-    all12Palaces: AiPalaceSnapshot[]; // Toàn bộ 12 cung được an theo thứ tự Địa Chi (0 = Tý, ..., 11 = Hợi)
+    all12Palaces: AiPalaceSnapshot[]; // Nguồn dữ kiện chuẩn: đủ 12 cung theo Địa Chi (0 = Tý, ..., 11 = Hợi)
   };
   derivedSignals: {
     chartHighlights: string[];

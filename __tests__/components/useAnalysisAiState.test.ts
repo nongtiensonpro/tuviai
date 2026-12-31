@@ -234,7 +234,11 @@ describe('useAnalysisAiState', () => {
       expect(latestResult?.currentThread?.turns).toHaveLength(2);
       expect(latestResult?.currentThread?.turns[1]?.msg).toBe('Đã gửi lại thành công');
     });
-    expect(sendMessage).toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(String),
+      expect.objectContaining({ chart }),
+    );
   });
 
   it('updates health text from telemetry after a successful analysis', async () => {

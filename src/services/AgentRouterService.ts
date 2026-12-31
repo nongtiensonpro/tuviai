@@ -37,6 +37,8 @@ export interface AgentRouterChatOptions {
   onRetryAttempt?: (attempt: AiRetryAttempt) => void;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
+  /** Lá số gốc hiện tại để follow-up vẫn tra cứu được đủ 12 cung */
+  chart?: ZiweiChart;
 }
 
 const DEFAULT_ANALYZE_TIMEOUT_MS = 60_000;
@@ -468,7 +470,7 @@ export class AgentRouterService {
               model: modelName,
               messages: [
                 { role: "system", content: PromptBuilder.buildFollowUpSystemInstruction() },
-                { role: "user", content: PromptBuilder.buildFollowUpPrompt(thread, msg) }
+                { role: "user", content: PromptBuilder.buildFollowUpPrompt(thread, msg, options?.chart) }
               ],
               temperature: 0.7,
               stream: false,

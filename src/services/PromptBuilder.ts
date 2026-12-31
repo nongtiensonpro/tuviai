@@ -2,11 +2,23 @@
  * PromptBuilder.ts — Định dạng Mega Prompt để Gemini AI phân tích lá số
  */
 import type { AnalysisBridgeContext, AnalysisThread, FollowUpPromptContext, PalaceAnalysis, PalaceName, ZiweiChart } from '../core/types/ZiweiTypes';
-import { AnalysisContextBuilder, getChiNguHanh, getBrightnessText } from './AnalysisContextBuilder';
+import { AnalysisContextBuilder } from './AnalysisContextBuilder';
 import { AnalysisThreadService } from './AnalysisThreadService';
-import { getStarNguHanh } from '../core/astrology/NguHanhEngine';
 
 export type StructuredAiResponse = PalaceAnalysis;
+
+function escapeXmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeXml(value: string): string {
+  return escapeXmlText(value)
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
 
 export const analyzeSchema = {
   type: "object",
@@ -75,10 +87,16 @@ HƯỚNG DẪN HỌC THUẬT NAM PHÁI CỐT LÕI:
 - Chú trọng phối hợp SONG TINH và CÁCH CỤC (ví dụ: Xương Khúc, Khôi Việt, Tả Hữu, Song Hao, Không Kiếp, Hỏa Linh). Luận giải sự tương hỗ giữa chúng thay vì đọc rời rạc từng sao đơn lẻ. Chỉ rõ cách cát tinh bổ trợ hay sát tinh cản trở cách cục (ngoại trừ trường hợp sát tinh đắc địa hoặc chính tinh có khả năng chế hóa như Thất Sát, Phá Quân chế hóa Không Kiếp).
 - TỨ HÓA (Lộc, Quyền, Khoa, Kỵ) là động cơ thúc đẩy sự biến chuyển tài lộc, quyền lực, danh tiếng và tai ương. Phải chỉ rõ dòng chảy chuyển hóa này ảnh hưởng như thế nào đến các trục chính của lá số.
 
+QUY ƯỚC ĐỌC HỒ SƠ LÁ SỐ:
+- "chartFacts.all12Palaces" là nguồn dữ kiện chuẩn. "derivedSignals" chỉ giúp xác định trọng tâm, không được dùng để thay thế hoặc bổ sung dữ kiện trái với 12 cung gốc.
+- Trong mỗi cung, "canChi" là Can Chi cung; "mainStars" là sao tọa thủ; "auxStars" gồm toàn bộ phụ tinh/tạp diệu đã an; "relations" là mạng cung đã được engine định vị sẵn. Nhị hợp và Giáp cung chỉ là lớp bổ trợ, không được lấn át Tam phương Tứ chính.
+- "borrowedMainStars" chỉ là sao mượn cho cung vô chính diệu, có nguồn tại "borrowedFrom"; tuyệt đối không mô tả chúng như sao tọa thủ thực tế tại bản cung.
+- "daiHan" là tuổi bắt đầu đại hạn. Chỉ dùng "tieuHan" khi trường này có dữ liệu. Không tự thêm lưu niên, lưu nguyệt, lưu nhật, tự hóa hoặc năm Dương lịch tương ứng khi prompt không cung cấp.
+
 NGUYÊN TẮC BẮT BUỘC:
 1. Chỉ sử dụng dữ kiện có trong context JSON. Không tự phát minh sao, cung, hạn hoặc dữ kiện đời thực không được cung cấp.
-2. Luôn phân biệt dữ kiện với suy luận. Khi kết luận, phải nói ngắn gọn vì sao kết luận đó hợp lý.
-3. Nếu cung vô chính diệu, bắt buộc xét sao mượn từ cung xung chiếu và nêu rõ điều này trong phần phân tích.
+2. Luôn phân biệt dữ kiện với suy luận. Mỗi luận điểm quan trọng phải nêu căn cứ kiểm chứng được bằng cung, Can Chi, sao, miếu hãm và Hóa nếu có; không bịa trích dẫn sách hoặc dữ kiện đời thực.
+3. Nếu cung vô chính diệu, bắt buộc xét sao mượn từ đúng cung trong "borrowedFrom" và nêu rõ đây là sao mượn từ cung xung chiếu.
 4. Nếu đang phân tích một cung cụ thể, bắt buộc xét tam phương tứ chính của cung đó trước khi cho lời khuyên.
 5. Nếu đang phân tích tổng quan, ưu tiên trục Mệnh, Thân, Quan Lộc, Tài Bạch và các tín hiệu nổi bật đã được tóm tắt trong context.
 6. Giọng điệu điềm tĩnh, có chiều sâu, không mê tín cực đoan, không hù dọa, không quyết định thay người dùng.
@@ -94,114 +112,9 @@ NGUYÊN TẮC BẮT BUỘC:
   static buildFollowUpSystemInstruction(): string {
     return `${this.buildSystemInstruction()}
 10. Với follow-up, hãy trả lời bằng văn xuôi tự nhiên bằng tiếng Việt sử dụng định dạng HTML5 tương tác (details/summary, ai-table, inline svg) khi giải thích sâu hoặc trình bày bảng biểu trực quan, không cần JSON.
-11. Bám sát "threadMemory" và "recentTurns"; nếu câu hỏi vượt khỏi dữ kiện hiện có, nói rõ giới hạn thay vì suy diễn.
+11. Bám sát "chartFacts" (nếu có), "threadMemory" và "recentTurns"; nếu câu hỏi vượt khỏi dữ kiện hiện có, nói rõ giới hạn thay vì suy diễn.
 12. Ưu tiên tính liên tục hội thoại: nối tiếp đúng mạch trao đổi trước đó, nhưng vẫn nhắc lại ngắn gọn bối cảnh nếu cần.
 13. Nếu có "conversationDigest", hãy dùng nó để nối mạch phần trao đổi cũ hơn, tránh bỏ quên ý quan trọng đã nói trước đó.`;
-  }
-
-  static getNhiHopChiIndex(chiIndex: number): number {
-    switch (chiIndex) {
-      case 0: return 1;
-      case 1: return 0;
-      case 2: return 11;
-      case 11: return 2;
-      case 3: return 10;
-      case 10: return 3;
-      case 4: return 9;
-      case 9: return 4;
-      case 5: return 8;
-      case 8: return 5;
-      case 6: return 7;
-      case 7: return 6;
-      default: return chiIndex;
-    }
-  }
-
-  static buildAnnotatedChartMap(chart: ZiweiChart): string {
-    const thanPalace = chart.palaces.find(p => p.isThanPalace);
-    let mapStr = `### BẢN ĐỒ CHIÊM TINH TỬ VI ĐẨU SỐ (BẢN ĐỒ TỰ GIẢI THÍCH CHO AI)\n\n`;
-    
-    // 1. Thông tin chung
-    mapStr += `#### [THÔNG TIN CHUNG BẢN MỆNH]\n`;
-    mapStr += `- Đương số: Giới tính ${chart.gender === 'male' ? 'Nam' : 'Nữ'} (${chart.amDuongNamNu})\n`;
-    mapStr += `- Ngày sinh Dương lịch: ${chart.solarDate.day}/${chart.solarDate.month}/${chart.solarDate.year} lúc ${chart.solarDate.hour}h\n`;
-    mapStr += `- Ngày sinh Âm lịch: Ngày ${chart.lunarDate.day} tháng ${chart.lunarDate.month} năm ${chart.namCanChi.displayName} (${chart.lunarDate.hourChi} giờ)\n`;
-    mapStr += `- Bản mệnh (Ngũ Hành): ${chart.banMenh}\n`;
-    mapStr += `- Cục (Ngũ Hành Cục): ${chart.tenCuc} (${chart.amDuongLy})\n`;
-    mapStr += `- Quan hệ Mệnh Cục: ${chart.menhCucSinhKhac}\n`;
-    mapStr += `- Mệnh Chủ: ${chart.menhChu} | Thân Chủ: ${chart.thanChu}\n`;
-    mapStr += `- Cung an Mệnh cư: ${chart.cungMenhChi} | Cung an Thân cư: ${thanPalace ? thanPalace.palaceName + ' (' + thanPalace.chi + ')' : chart.cungThanChi}\n\n`;
-
-    // 2. 12 cung địa bàn
-    mapStr += `#### [CHI TIẾT 12 CUNG TRÊN ĐỊA BÀN - THỨ TỰ ĐỊA CHI]\n`;
-    
-    chart.palaces.forEach(palace => {
-      const chiIndex = palace.chiIndex;
-      const chi = palace.chi;
-      const name = palace.palaceName;
-      const element = getChiNguHanh(chi);
-      
-      // Markers
-      const markers: string[] = [];
-      if (palace.isThanPalace) markers.push('Cung an THÂN');
-      if (palace.hasTuanKhong) markers.push('Có TUẦN KHÔNG');
-      if (palace.hasTrietKhong) markers.push('Có TRIỆT KHÔNG');
-      const markerText = markers.length > 0 ? ` [Trạng thái đặc biệt: ${markers.join(', ')}]` : '';
-      
-      mapStr += `${chiIndex + 1}. Cung ${name.toUpperCase()} (tại chi ${chi.toUpperCase()} - hành ${element})${markerText}\n`;
-      mapStr += `   - Đại hạn bắt đầu từ: ${palace.daiHan} tuổi | Vòng Tràng Sinh: ${palace.trangSinh}\n`;
-      
-      // Stars
-      const mainStarsText = palace.mainStars.map(star => {
-        const starEl = getStarNguHanh(star.name);
-        const brText = getBrightnessText(star.brightness);
-        const br = brText ? ` - ${brText}` : '';
-        const si = star.sihua ? ` [Hóa ${star.sihua}]` : '';
-        return `${star.name} (${starEl}${br})${si}`;
-      });
-      mapStr += `   - Chính tinh: ${mainStarsText.length > 0 ? mainStarsText.join(', ') : 'Vô chính diệu (Không có chính tinh)'}\n`;
-      
-      if (palace.borrowedStars.length > 0) {
-        const borrowedText = palace.borrowedStars.map(star => {
-          const starEl = getStarNguHanh(star.name);
-          const brText = getBrightnessText(star.brightness);
-          const br = brText ? ` - ${brText}` : '';
-          const si = star.sihua ? ` [Hóa ${star.sihua}]` : '';
-          return `${star.name} (${starEl}${br})${si}`;
-        });
-        mapStr += `   - Chính tinh mượn (xung chiếu): ${borrowedText.join(', ')}\n`;
-      }
-      
-      const auxText = palace.auxStars
-        .filter(star => !['Tuần Không', 'Triệt Không', 'Tuần', 'Triệt'].includes(star.name))
-        .map(star => {
-          const starEl = getStarNguHanh(star.name);
-          const si = star.sihua ? ` [Hóa ${star.sihua}]` : '';
-          return `${star.name} (${starEl})${si}`;
-        });
-      mapStr += `   - Phụ tinh & Tạp diệu: ${auxText.length > 0 ? auxText.join(', ') : 'Không có'}\n`;
-      
-      // Sihua summary
-      const sihuaItems = palace.sihua.map(trigger => `${trigger.starName} Hóa ${trigger.type}`);
-      if (sihuaItems.length > 0) {
-        mapStr += `   - Tứ Hóa xuất hiện tại cung: ${sihuaItems.join(', ')}\n`;
-      }
-
-      // Academic links (Tam Hợp, Xung Chiếu, Nhị Hợp)
-      const oppositePalace = chart.palaces[(chiIndex + 6) % 12];
-      const tamHop1 = chart.palaces[(chiIndex + 4) % 12];
-      const tamHop2 = chart.palaces[(chiIndex + 8) % 12];
-      
-      const nhiHopIndex = PromptBuilder.getNhiHopChiIndex(chiIndex);
-      const nhiHopPalace = chart.palaces[nhiHopIndex];
-      
-      mapStr += `   - Liên kết học thuật:\n`;
-      mapStr += `     * Cung xung chiếu: Cung ${oppositePalace.palaceName} (tại ${oppositePalace.chi} - hành ${getChiNguHanh(oppositePalace.chi)})\n`;
-      mapStr += `     * Các cung tam hợp: Cung ${tamHop1.palaceName} (tại ${tamHop1.chi}) và cung ${tamHop2.palaceName} (tại ${tamHop2.chi})\n`;
-      mapStr += `     * Cung nhị hợp: Cung ${nhiHopPalace.palaceName} (tại ${nhiHopPalace.chi} - hành ${getChiNguHanh(nhiHopPalace.chi)})\n\n`;
-    });
-    
-    return mapStr;
   }
 
   static buildAnalysisPrompt(
@@ -210,24 +123,36 @@ NGUYÊN TẮC BẮT BUỘC:
     userQuestion?: string,
     bridgeContext?: AnalysisBridgeContext,
   ): string {
-    const context = AnalysisContextBuilder.buildInitialAnalysisContext(chart, targetPalaceName, userQuestion, bridgeContext);
-    const contextStr = AnalysisContextBuilder.stringifyContext(context);
+    const context = AnalysisContextBuilder.buildInitialAnalysisContext(
+      chart,
+      targetPalaceName,
+      userQuestion,
+      bridgeContext,
+    );
+    const contextStr = AnalysisContextBuilder.stringifyContext(context, { compactForPrompt: true });
     const focusLabel = targetPalaceName ?? 'tổng quan mệnh bàn';
-    const annotatedMap = PromptBuilder.buildAnnotatedChartMap(chart);
 
-    let prompt = `<analysis_request>\n`;
+    // Gemini đọc context dài tốt hơn khi dữ kiện đứng trước và nhiệm vụ/câu
+    // hỏi đứng ở cuối. Chỉ gửi một bản JSON chuẩn, không lặp lại lá số bằng
+    // một bản đồ Markdown thứ hai.
+    let prompt = `<chart_context>\n`;
+    prompt += `  <reading_guide>\n`;
+    prompt += `    Đây là hồ sơ lá số hoàn chỉnh do engine tính sẵn. Đọc birthDetails và dataScope trước; dùng chartFacts.all12Palaces làm nguồn dữ kiện chuẩn cho 12 cung. mainStars/auxStars đã ghi rõ hành, độ sáng và Hóa nếu có; relations đã định vị sẵn Xung chiếu, Tam hợp, Nhị hợp và Giáp cung. Không bổ sung dữ kiện ngoài JSON.\n`;
+    prompt += `  </reading_guide>\n`;
+    prompt += `  <chart_json>\n${escapeXmlText(contextStr)}\n  </chart_json>\n`;
+    prompt += `</chart_context>\n\n`;
+
+    prompt += `<analysis_request>\n`;
     prompt += `  <task>initial_analysis</task>\n`;
     prompt += `  <focus_area>${focusLabel}</focus_area>\n`;
 
     if (targetPalaceName) {
-      prompt += `  <requirement>Luận giải chuyên sâu cung ${targetPalaceName}, bám sát tam phương tứ chính, nêu rõ cung nào đang hỗ trợ hoặc gây áp lực.</requirement>\n`;
+      prompt += `  <requirement>Luận giải chuyên sâu cung ${targetPalaceName}. Bắt đầu từ bản cung, sau đó đối chiếu đủ hai cung Tam hợp và cung Xung chiếu; chỉ dùng Nhị hợp/Giáp cung như lớp bổ trợ. Nêu rõ cung nào nâng đỡ hoặc gây áp lực và căn cứ bằng sao cụ thể.</requirement>\n`;
     } else {
-      prompt += `  <requirement>Luận giải tổng quan, ưu tiên trục Mệnh - Thân - Quan Lộc - Tài Bạch, làm nổi bật điểm mạnh, điểm yếu và hướng ứng dụng thực tế.</requirement>\n`;
+      prompt += `  <requirement>Luận giải tổng quan trên toàn bộ 12 cung, ưu tiên Mệnh - Thân - Quan Lộc - Tài Bạch, sau đó chọn các trục hoặc cung có tín hiệu nổi bật để làm rõ điểm mạnh, điểm cần chuyển hóa và hướng ứng dụng thực tế.</requirement>\n`;
     }
 
-    if (userQuestion) {
-      prompt += `  <user_question>${userQuestion}</user_question>\n`;
-    }
+    prompt += `  <evidence_requirement>Mỗi luận điểm quan trọng phải nêu căn cứ kiểm chứng được: tên cung, Can Chi cung, chính/phụ tinh liên quan, miếu hãm và Tứ Hóa nếu có. Phân biệt rõ sao tọa thủ với sao mượn. Nếu câu hỏi cần lưu niên/lưu nguyệt hoặc dữ kiện không có trong dataScope, phải nói rõ giới hạn thay vì phỏng đoán.</evidence_requirement>\n`;
 
     if (bridgeContext) {
       const sourceLabel = bridgeContext.sourceFocusArea === 'overall'
@@ -238,26 +163,21 @@ NGUYÊN TẮC BẮT BUỘC:
       prompt += `  </bridge_context>\n`;
     }
 
-    prompt += `  <output_format_instructions>\n`;
-    prompt += `    Trả về JSON đúng cấu trúc sau:\n`;
-    prompt += `    - "summary": 2-3 câu ngắn, giúp người đọc nắm ngay mấu chốt.\n`;
-    prompt += `    - "key_points": 3-5 ý chính, mỗi ý một câu ngắn.\n`;
-    prompt += `    - "palace_analysis": giải thích mạch luận chính, phải bám sát các cung xung chiếu, tam hợp và miếu hãm ngũ hành.\n`;
-    prompt += `    - "karmic_interactions": 2-4 ý nói rõ sự tác động qua tam hợp/xung chiếu hoặc trục chính.\n`;
-    prompt += `    - "referenced_palaces": chỉ liệt kê cung thực sự dùng để suy luận.\n`;
-    prompt += `    - "sihua_triggers": phân tích riêng lớp Tứ Hóa và các kích hoạt quan trọng.\n`;
-    prompt += `    - "modern_advice": lời khuyên thực hành, cụ thể, không giáo điều.\n`;
-    prompt += `    - "follow_up_suggestions": 3-5 câu hỏi tự nhiên để người dùng hỏi tiếp.\n`;
-    prompt += `  </output_format_instructions>\n\n`;
+    if (userQuestion) {
+      prompt += `  <user_question>${escapeXml(userQuestion)}</user_question>\n`;
+    }
 
-    prompt += `  <astrological_chart_map>\n${annotatedMap}  </astrological_chart_map>\n\n`;
-    prompt += `  <structured_json_context>\n${contextStr}\n  </structured_json_context>\n`;
+    prompt += `  <output_requirement>Trả về structured JSON theo response schema đã cấu hình, không bọc Markdown và không thêm nội dung ngoài JSON.</output_requirement>\n`;
     prompt += `</analysis_request>`;
 
     return prompt;
   }
 
-  static buildFollowUpPrompt(thread: AnalysisThread, question: string): string {
+  static buildFollowUpPrompt(
+    thread: AnalysisThread,
+    question: string,
+    chart?: ZiweiChart,
+  ): string {
     const context: FollowUpPromptContext = {
       userIntent: {
         mode: 'follow_up',
@@ -273,26 +193,32 @@ NGUYÊN TẮC BẮT BUỘC:
     };
 
     const focusLabel = thread.focusArea === 'overall' ? 'tổng quan mệnh bàn' : `cung ${thread.focusArea}`;
+    const chartReference = chart
+      ? `<chart_context>\n  <reading_guide>Đây là lá số gốc đầy đủ của thread. Dùng chartFacts.all12Palaces để bổ sung dữ kiện khi câu hỏi chạm sang cung khác; tôn trọng dataScope và không suy diễn ngoài dữ kiện.</reading_guide>\n  <chart_json>\n${escapeXmlText(AnalysisContextBuilder.stringifyChartReference(chart))}\n  </chart_json>\n</chart_context>\n\n`
+      : '';
 
-    return `<analysis_request>
+    return `${chartReference}<conversation_context>
+  <conversation_memory_json>
+${escapeXmlText(JSON.stringify(context, null, 2))}
+  </conversation_memory_json>
+</conversation_context>
+
+<analysis_request>
   <task>follow_up</task>
   <focus_area>${focusLabel}</focus_area>
 
   <requirement>
-    - Trả lời trực tiếp câu hỏi mới của người dùng dưới dạng văn xuôi tự nhiên, không cần JSON.
+    - Dựa trên lá số tham chiếu (nếu có) và conversation memory phía trên, trả lời trực tiếp câu hỏi mới bằng văn xuôi tự nhiên, không cần JSON.
     - Nếu cần, nhắc lại rất ngắn phần bối cảnh đang dùng để lập luận.
     - Nếu có conversationRecap, dùng nó như phần neo ngữ cảnh ưu tiên trước khi đọc recentTurns.
     - Ưu tiên nối mạch với phần phân tích ban đầu và các lượt hỏi gần đây.
     - Dùng conversationDigest để không quên các mốc trao đổi cũ hơn nếu thread đã dài.
     - Không lặp lại toàn bộ bài luận cũ nếu người dùng chỉ hỏi sâu thêm một ý.
     - Nếu câu hỏi chạm sang cung khác, vẫn có thể đối chiếu nhưng phải nói rõ đang liên hệ từ trọng tâm hiện tại.
+    - Không suy diễn sao, cung hoặc hạn không có trong bộ nhớ; nếu thiếu dữ kiện thì nói rõ giới hạn.
   </requirement>
 
-  <conversation_memory_json>
-${JSON.stringify(context, null, 2)}
-  </conversation_memory_json>
-
-  <user_question>${question}</user_question>
+  <user_question>${escapeXml(question)}</user_question>
 </analysis_request>`;
   }
 }

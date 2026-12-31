@@ -778,7 +778,7 @@ export class FirebaseAiService {
             });
 
             const result = await model.generateContent(
-              PromptBuilder.buildFollowUpPrompt(thread, msg),
+              PromptBuilder.buildFollowUpPrompt(thread, msg, options?.chart),
               { signal, timeout: timeoutMs },
             );
             const text = result.response.text().trim();
