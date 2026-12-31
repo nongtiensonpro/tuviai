@@ -123,6 +123,8 @@ function buildHealthSnapshot(record: AiModelTelemetryRecord | null, modelName: s
       healthLabel: 'unknown',
       successRate: null,
       averageLatencyMs: null,
+      successCount: 0,
+      failureCount: 0,
     };
   }
 
@@ -149,6 +151,9 @@ function buildHealthSnapshot(record: AiModelTelemetryRecord | null, modelName: s
     successRate,
     averageLatencyMs: record.averageLatencyMs > 0 ? record.averageLatencyMs : null,
     lastErrorCode: record.lastErrorCode,
+    successCount: record.successCount,
+    failureCount: record.failureCount,
+    lastUsedAt: record.lastUsedAt || undefined,
   };
 }
 
@@ -220,5 +225,18 @@ export class AiTelemetryService {
     store.records[modelName] = nextRecord;
     saveStore(store);
     return buildHealthSnapshot(nextRecord, modelName);
+  }
+
+  static resetAll(): void {
+    saveStore({ records: {} });
+  }
+
+  static resetModel(modelName: string): void {
+    const store = loadStore();
+    if (!(modelName in store.records)) {
+      return;
+    }
+    delete store.records[modelName];
+    saveStore(store);
   }
 }

@@ -105,4 +105,26 @@ describe('AnalysisThreadService', () => {
     expect(digest[0]).toContain('biên độ tự chủ cao');
     expect(sourceThread.memory.relatedPalaces).toEqual(['Quan Lộc', 'Tài Bạch']);
   });
+
+  it('can replace analysis while keeping chat turns and can truncate turns for regeneration', () => {
+    const chart = createMockChart();
+    let thread = AnalysisThreadService.createThread(chart, 'Mệnh', menhAnalysis);
+    thread = AnalysisThreadService.appendTurn(thread, 'user', 'Câu hỏi cũ', 1);
+    thread = AnalysisThreadService.appendTurn(thread, 'ai', 'Câu trả lời cũ', 2, 'gemini-2.5-flash');
+
+    const replacedAnalysis: PalaceAnalysis = {
+      ...menhAnalysis,
+      summary: 'Luận giải mới từ model khác.',
+    };
+    const replaced = AnalysisThreadService.replaceAnalysis(chart, thread, 'Mệnh', replacedAnalysis);
+    expect(replaced.id).toBe(thread.id);
+    expect(replaced.analysis.summary).toBe('Luận giải mới từ model khác.');
+    expect(replaced.turns).toHaveLength(2);
+    expect(replaced.turns[1]?.modelName).toBe('gemini-2.5-flash');
+
+    const truncated = AnalysisThreadService.truncateTurns(thread, 1);
+    expect(truncated.turns).toEqual([expect.objectContaining({ role: 'user', msg: 'Câu hỏi cũ' })]);
+    expect(AnalysisThreadService.truncateTurns(thread, 99).turns).toHaveLength(2);
+    expect(AnalysisThreadService.truncateTurns(thread, -1).turns).toHaveLength(0);
+  });
 });

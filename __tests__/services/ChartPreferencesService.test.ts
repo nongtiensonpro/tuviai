@@ -48,6 +48,12 @@ describe('ChartPreferencesService', () => {
     expect(ChartPreferencesService.load().viewMode).toBe('atlas');
   });
 
+  it('persists the cosmos art view mode', () => {
+    ChartPreferencesService.update({ viewMode: 'cosmos' });
+
+    expect(ChartPreferencesService.load().viewMode).toBe('cosmos');
+  });
+
   it('falls back safely on malformed or invalid preference values', () => {
     localStorage.setItem('tuviai_chart_preferences_v1', JSON.stringify({
       viewMode: 'unknown',

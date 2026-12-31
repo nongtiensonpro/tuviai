@@ -31,12 +31,15 @@ export interface GeminiAnalyzeOptions {
   onRetryAttempt?: (attempt: AiRetryAttempt) => void;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
+  /** Độ sáng tạo 0–1.5 do người dùng chọn; mặc định 0.7 */
+  temperature?: number;
 }
 
 export interface GeminiChatOptions {
   onRetryAttempt?: (attempt: AiRetryAttempt) => void;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
+  temperature?: number;
   /** Lá số gốc hiện tại để follow-up vẫn tra cứu được đủ 12 cung */
   chart?: ZiweiChart;
 }
@@ -45,6 +48,14 @@ const DEFAULT_ANALYZE_TIMEOUT_MS = 45_000;
 const DEFAULT_CHAT_TIMEOUT_MS = 25_000;
 const MAX_RETRY_ATTEMPTS = 3;
 const BASE_RETRY_DELAY_MS = 1_200;
+const DEFAULT_TEMPERATURE = 0.7;
+
+function normalizeTemperature(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_TEMPERATURE;
+  }
+  return Math.min(1.5, Math.max(0, value));
+}
 
 export class GeminiServiceError extends Error implements AiServiceErrorDetails {
   code: AiErrorCode;
@@ -412,7 +423,7 @@ export class GeminiService {
           contents: prompt,
           config: {
             systemInstruction,
-            temperature: 0.7,
+            temperature: normalizeTemperature(options?.temperature),
             responseMimeType: "application/json",
             responseSchema: analyzeSchema,
             abortSignal: signal,
@@ -502,7 +513,7 @@ export class GeminiService {
               contents: PromptBuilder.buildFollowUpPrompt(thread, msg, options?.chart),
               config: {
                 systemInstruction: PromptBuilder.buildFollowUpSystemInstruction(),
-                temperature: 0.7,
+                temperature: normalizeTemperature(options?.temperature),
                 abortSignal: signal,
               },
             });

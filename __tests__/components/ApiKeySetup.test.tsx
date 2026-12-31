@@ -138,6 +138,42 @@ describe('ApiKeySetup', () => {
     expect(localStorage.getItem('gemini_model_preference')).toBe('gemini-2.5-flash');
   });
 
+  it('lets the user add and select a custom model before unlocking a stored key', async () => {
+    localStorage.setItem('tuviai_encrypted_apikey_gemini', 'encrypted-value');
+    const onKeyReady = jest.fn();
+    await renderSetup(onKeyReady);
+
+    const customInput = container.querySelector<HTMLInputElement>('#unlock-custom-model')!;
+    expect(customInput).toBeTruthy();
+
+    await act(async () => {
+      setInputValue(customInput, 'gemini-2.5-pro-exp');
+      await Promise.resolve();
+    });
+
+    const addButton = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+      .find(button => button.textContent?.includes('Thêm model'));
+    await act(async () => {
+      addButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector<HTMLSelectElement>('#unlock-model')?.value).toBe('gemini-2.5-pro-exp');
+    expect(container.textContent).toContain('gemini-2.5-pro-exp');
+
+    await act(async () => {
+      setInputValue(container.querySelector<HTMLInputElement>('#unlock-password')!, '123456');
+      await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(onKeyReady).toHaveBeenCalledWith('AIza-decoded-key', 'gemini-2.5-pro-exp', 'gemini');
+  });
+
   it('keeps AgentRouter behind advanced options', async () => {
     const onKeyReady = jest.fn();
     await renderSetup(onKeyReady);

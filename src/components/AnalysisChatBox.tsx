@@ -77,7 +77,12 @@ export const AnalysisChatBox: React.FC<AnalysisChatBoxProps> = ({
               key={turn.id}
               className={`chat-turn ${turn.role === 'user' ? 'is-user' : 'is-ai'}`}
             >
-              <strong className="chat-role">{turn.role === 'ai' ? 'Trợ lý AI' : 'Bạn'}</strong>
+              <strong className="chat-role">
+                {turn.role === 'ai' ? 'Trợ lý AI' : 'Bạn'}
+                {turn.role === 'ai' && turn.modelName && (
+                  <span className="chat-role-model">{turn.modelName}</span>
+                )}
+              </strong>
               {turn.role === 'ai' ? (
                 <AiProse html={turn.msg} />
               ) : (

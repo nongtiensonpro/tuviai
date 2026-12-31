@@ -1,6 +1,6 @@
 import type { BirthInfo } from '../core/types/ZiweiTypes';
 
-export type ChartViewMode = 'overview' | 'list' | 'board' | 'atlas';
+export type ChartViewMode = 'overview' | 'list' | 'board' | 'atlas' | 'cosmos';
 export type ChartZoom = '80' | '100' | '125';
 
 export interface ChartPreferences {
@@ -49,6 +49,7 @@ function parsePreferences(raw: string | null): ChartPreferences {
     const viewMode: ChartViewMode = parsed.viewMode === 'list'
       || parsed.viewMode === 'board'
       || parsed.viewMode === 'atlas'
+      || parsed.viewMode === 'cosmos'
       ? parsed.viewMode
       : 'overview';
     const zoom: ChartZoom = parsed.zoom === '80' || parsed.zoom === '125' ? parsed.zoom : '100';

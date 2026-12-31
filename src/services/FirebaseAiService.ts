@@ -617,6 +617,13 @@ async function ensureFirebaseRuntime(): Promise<FirebaseRuntime> {
   return runtimePromise;
 }
 
+function normalizeTemperature(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 0.7;
+  }
+  return Math.min(1.5, Math.max(0, value));
+}
+
 function buildGenerationConfig(overrides?: Partial<GenerationConfig>): GenerationConfig {
   return {
     temperature: 0.7,
@@ -651,6 +658,7 @@ export class FirebaseAiService {
           model: modelName,
           systemInstruction,
           generationConfig: buildGenerationConfig({
+            temperature: normalizeTemperature(options?.temperature),
             responseMimeType: 'application/json',
             responseJsonSchema: analyzeSchema,
           }),
@@ -774,7 +782,9 @@ export class FirebaseAiService {
             const model = getGenerativeModel(ai, {
               model: modelName,
               systemInstruction: PromptBuilder.buildFollowUpSystemInstruction(),
-              generationConfig: buildGenerationConfig(),
+              generationConfig: buildGenerationConfig({
+                temperature: normalizeTemperature(options?.temperature),
+              }),
             });
 
             const result = await model.generateContent(

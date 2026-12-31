@@ -11,6 +11,10 @@ import {
   getAiModelOptions,
   resolveAiModelPreference,
 } from '../services/AiModelCatalog';
+import {
+  AiPreferencesService,
+  normalizeCustomModelId,
+} from '../services/AiPreferencesService';
 
 export type AiProvider = 'gemini' | 'agentrouter';
 
@@ -57,10 +61,13 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
   const [keyStatus, setKeyStatus] = useState<KeyStatus>('idle');
   const [showGuide, setShowGuide] = useState(false);
   const [selectedModel, setSelectedModel] = useState(AUTO_MODEL_ID);
+  const [customModels, setCustomModels] = useState<string[]>([]);
+  const [customModelInput, setCustomModelInput] = useState('');
+  const [customModelError, setCustomModelError] = useState('');
   const [modelsInfo, setModelsInfo] = useState<ModelsInfo | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  const models = getAiModelOptions(provider);
+  const models = getAiModelOptions(provider, customModels);
 
   const updateStateForProvider = (targetProvider: AiProvider) => {
     let keyExists = false;
@@ -72,14 +79,10 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
     setHasEncryptedKey(keyExists);
     setMode(keyExists ? 'unlock' : 'setup');
 
-    if (targetProvider === 'gemini') {
-      const savedModel = localStorage.getItem('gemini_model_preference') || AUTO_MODEL_ID;
-      setSelectedModel(savedModel);
-    } else {
-      const savedModel = localStorage.getItem('agentrouter_model_preference') || AUTO_MODEL_ID;
-      setSelectedModel(savedModel);
-    }
-
+    setSelectedModel(AiPreferencesService.getModelPreference(targetProvider));
+    setCustomModels(AiPreferencesService.getCustomModels(targetProvider));
+    setCustomModelInput('');
+    setCustomModelError('');
     setApiKey('');
     setPassword('');
     setError('');
@@ -87,6 +90,40 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
     setModelsInfo(null);
     setShowResetConfirm(false);
     setShowGuide(false);
+  };
+
+  const handleAddCustomModel = () => {
+    const normalized = normalizeCustomModelId(customModelInput);
+    if (!normalized) {
+      setCustomModelError('ID model không hợp lệ. Chỉ dùng chữ, số và các ký tự . _ : / - (tối đa 120 ký tự).');
+      return;
+    }
+
+    if (models.some(model => model.id === normalized)) {
+      setSelectedModel(normalized);
+      setCustomModelInput('');
+      setCustomModelError('');
+      return;
+    }
+
+    const saved = AiPreferencesService.addCustomModel(provider, normalized);
+    if (!saved) {
+      setCustomModelError('Không thể thêm model. Mỗi nhà cung cấp tối đa 12 model tùy chỉnh.');
+      return;
+    }
+
+    setCustomModels(AiPreferencesService.getCustomModels(provider));
+    setSelectedModel(saved);
+    setCustomModelInput('');
+    setCustomModelError('');
+  };
+
+  const handleRemoveCustomModel = (modelId: string) => {
+    const next = AiPreferencesService.removeCustomModel(provider, modelId);
+    setCustomModels(next);
+    if (selectedModel === modelId) {
+      setSelectedModel(AUTO_MODEL_ID);
+    }
   };
 
   useEffect(() => {
@@ -228,11 +265,10 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
 
       if (provider === 'gemini') {
         localStorage.setItem(STORED_API_KEY_GEMINI, encrypted);
-        localStorage.setItem('gemini_model_preference', selectedModel);
       } else {
         localStorage.setItem(STORED_API_KEY_AGENTROUTER, encrypted);
-        localStorage.setItem('agentrouter_model_preference', selectedModel);
       }
+      AiPreferencesService.setModelPreference(provider, selectedModel);
 
       setHasEncryptedKey(true);
       setShowResetConfirm(false);
@@ -258,11 +294,7 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
       const { CryptoService } = await loadCryptoServiceModule();
       const decryptedKey = await CryptoService.decrypt(encrypted, password);
 
-      if (provider === 'gemini') {
-        localStorage.setItem('gemini_model_preference', selectedModel);
-      } else {
-        localStorage.setItem('agentrouter_model_preference', selectedModel);
-      }
+      AiPreferencesService.setModelPreference(provider, selectedModel);
 
       onKeyReady(decryptedKey, selectedModel, provider);
     } catch {
@@ -363,13 +395,67 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
         <option value={AUTO_MODEL_ID}>Tự động — model có chỉ số tốt nhất</option>
         {models.map(option => (
           <option key={option.id} value={option.id} title={option.description}>
-            {option.name} · {formatAiModelHealthShort(option)}
+            {option.name} · {formatAiModelHealthShort(option)}{option.isCustom ? ' · tùy chỉnh' : ''}
           </option>
         ))}
       </select>
       <p className="field-hint">
         “Tự động” ưu tiên tỉ lệ thành công và độ trễ đo trên thiết bị này. Chọn một model cụ thể nếu bạn muốn khóa lựa chọn.
       </p>
+    </div>
+  );
+
+  const customModelEditor = (idPrefix: string) => (
+    <div className="model-custom-editor">
+      <label className="label" htmlFor={`${idPrefix}-custom-model`}>Thêm model tùy chỉnh</label>
+      <div className="model-custom-row">
+        <input
+          id={`${idPrefix}-custom-model`}
+          type="text"
+          className="input"
+          placeholder={provider === 'gemini' ? 'vd: gemini-2.5-pro-exp' : 'vd: openai/gpt-4.1-mini'}
+          value={customModelInput}
+          onChange={e => {
+            setCustomModelInput(e.target.value);
+            setCustomModelError('');
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleAddCustomModel();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={handleAddCustomModel}
+          disabled={!customModelInput.trim()}
+        >
+          Thêm model
+        </button>
+      </div>
+      {customModelError && <p className="field-error" role="alert">{customModelError}</p>}
+      <p className="field-hint">
+        Nhập đúng ID model mà API Key của bạn được phép dùng. Model tùy chỉnh được lưu trên thiết bị này.
+      </p>
+      {customModels.length > 0 && (
+        <div className="model-custom-list" aria-label="Model tùy chỉnh đã thêm">
+          {customModels.map(modelId => (
+            <span key={modelId} className="model-custom-pill">
+              <span>{modelId}</span>
+              <button
+                type="button"
+                className="model-custom-remove"
+                onClick={() => handleRemoveCustomModel(modelId)}
+                aria-label={`Xóa model tùy chỉnh ${modelId}`}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 
@@ -438,6 +524,7 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
             <div className="advanced-body grid gap-4">
               {providerSwitcher}
               {modelSelect('unlock-model')}
+              {customModelEditor('unlock')}
               <p className="field-hint">
                 Bạn có thể đổi model mỗi lần mở khóa mà không cần nhập lại API Key.
               </p>
@@ -494,6 +581,7 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
             <div className="advanced-body grid gap-4">
               {providerSwitcher}
               {modelSelect('setup-model')}
+              {customModelEditor('setup')}
 
               <div className="flex flex-wrap gap-2">
                 <button

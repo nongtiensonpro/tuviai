@@ -50,6 +50,9 @@ function parseChatTurn(value: unknown): ChatTurn | null {
     role: value.role,
     msg: value.msg,
     createdAt: value.createdAt,
+    ...(typeof value.modelName === 'string' && value.modelName.trim()
+      ? { modelName: value.modelName.trim() }
+      : {}),
   };
 }
 
@@ -253,18 +256,57 @@ export class AnalysisThreadService {
     };
   }
 
-  static appendTurn(thread: AnalysisThread, role: ChatRole, msg: string, createdAt: number = Date.now()): AnalysisThread {
+  static appendTurn(
+    thread: AnalysisThread,
+    role: ChatRole,
+    msg: string,
+    createdAt: number = Date.now(),
+    modelName?: string,
+  ): AnalysisThread {
     const nextTurn: ChatTurn = {
       id: createTurnId(role, createdAt),
       role,
       msg,
       createdAt,
+      ...(role === 'ai' && modelName ? { modelName } : {}),
     };
 
     return this.refreshThreadMemory({
       ...this.cloneThread(thread),
       turns: [...thread.turns, nextTurn],
       updatedAt: createdAt,
+    });
+  }
+
+  /** Thay phần luận giải nhưng giữ lại mạch hỏi đáp đã có (dùng khi chạy lại bằng model khác). */
+  static replaceAnalysis(
+    chart: ZiweiChart,
+    thread: AnalysisThread | null,
+    focusArea: AnalysisFocusArea,
+    analysis: PalaceAnalysis,
+    bridgeContext?: AnalysisBridgeContext,
+  ): AnalysisThread {
+    const fresh = this.createThread(chart, focusArea, analysis, bridgeContext);
+    if (!thread) {
+      return fresh;
+    }
+
+    return this.refreshThreadMemory({
+      ...fresh,
+      id: thread.id,
+      createdAt: thread.createdAt,
+      turns: thread.turns.map(turn => ({ ...turn })),
+      updatedAt: Date.now(),
+    });
+  }
+
+  /** Cắt bớt các lượt cuối để chạy lại một câu hỏi mà không nhân đôi lịch sử. */
+  static truncateTurns(thread: AnalysisThread, count: number): AnalysisThread {
+    const safeCount = Math.max(0, Math.min(thread.turns.length, count));
+    return this.refreshThreadMemory({
+      ...this.cloneThread(thread),
+      turns: thread.turns.slice(0, safeCount).map(turn => ({ ...turn })),
+      updatedAt: Date.now(),
     });
   }
 

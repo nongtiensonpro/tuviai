@@ -440,6 +440,8 @@ export interface ChatTurn {
   role: ChatRole;
   msg: string;
   createdAt: number;
+  /** Model đã tạo câu trả lời (nếu có), giúp người dùng đối chiếu khi đổi model */
+  modelName?: string;
 }
 
 /** Bộ nhớ ngắn hạn dùng cho follow-up */
@@ -647,6 +649,9 @@ export interface AiModelHealthSnapshot {
   successRate: number | null;
   averageLatencyMs: number | null;
   lastErrorCode?: AiErrorCode;
+  successCount?: number;
+  failureCount?: number;
+  lastUsedAt?: number;
 }
 
 export type AiModelProvider = 'hosted' | 'gemini' | 'agentrouter';
@@ -657,6 +662,8 @@ export interface AiModelDefinition {
   name: string;
   description: string;
   baselinePriority: number;
+  /** Model do người dùng tự thêm ngoài danh mục gợi ý */
+  isCustom?: boolean;
 }
 
 /** Model kèm chỉ số thực tế trên thiết bị để hiển thị và xếp hạng tự động */

@@ -469,4 +469,164 @@ describe('useAnalysisAiState', () => {
     expect(latestResult?.errorState).toBeNull();
     expect(latestResult?.isHostedLimitReached).toBe(false);
   });
+
+  it('passes temperature, reruns analysis, manages custom models and resets telemetry', async () => {
+    mockAnalyzeChartJSON.mockImplementation(async (_apiKey, _chart, _target, _question, modelName) => ({
+      summary: `summary by ${modelName}`,
+      palace_analysis: 'analysis',
+      key_points: ['a'],
+      karmic_interactions: ['b'],
+      referenced_palaces: ['Mệnh'],
+      sihua_triggers: 'c',
+      modern_advice: 'd',
+      follow_up_suggestions: ['e'],
+    }));
+
+    await renderHarness();
+
+    await act(async () => {
+      latestResult?.handleKeyReady('AIza-fake', 'gemini-3.1-pro-preview');
+      await flushPromises();
+    });
+
+    await act(async () => {
+      latestResult?.handleTemperatureChange(0.3);
+      await flushPromises();
+    });
+    expect(latestResult?.temperature).toBe(0.3);
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.analysisResult?.summary).toBe('summary by gemini-3.1-pro-preview');
+    });
+    expect(mockAnalyzeChartJSON.mock.calls[0]?.[6]).toEqual(expect.objectContaining({ temperature: 0.3 }));
+
+    await act(async () => {
+      latestResult?.handleModelChange('gemini-2.5-flash');
+      await flushPromises();
+    });
+    expect(mockAnalyzeChartJSON).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      latestResult?.handleRerunAnalysis();
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.analysisResult?.summary).toBe('summary by gemini-2.5-flash');
+      expect(mockAnalyzeChartJSON).toHaveBeenCalledTimes(2);
+    });
+    expect(mockAnalyzeChartJSON.mock.calls[1]?.[4]).toBe('gemini-2.5-flash');
+
+    await act(async () => {
+      const result = latestResult?.handleAddCustomModel('gemini-2.5-pro-exp');
+      expect(result).toEqual({ ok: true, modelId: 'gemini-2.5-pro-exp' });
+      await flushPromises();
+    });
+
+    expect(latestResult?.selectedModel).toBe('gemini-2.5-pro-exp');
+    expect(latestResult?.activeModel).toBe('gemini-2.5-pro-exp');
+    expect(latestResult?.modelOptions.some(option => option.id === 'gemini-2.5-pro-exp' && option.isCustom)).toBe(true);
+
+    await act(async () => {
+      latestResult?.handleResetTelemetry();
+      await flushPromises();
+    });
+    expect(latestResult?.activeModelHealth.healthLabel).toBe('unknown');
+
+    await act(async () => {
+      latestResult?.handleRemoveCustomModel('gemini-2.5-pro-exp');
+      await flushPromises();
+    });
+    expect(latestResult?.selectedModel).toBe('auto');
+    expect(latestResult?.modelOptions.some(option => option.isCustom)).toBe(false);
+  });
+
+  it('regenerates the last chat question and can auto-rerun it when the model changes', async () => {
+    mockAnalyzeChartJSON.mockResolvedValue({
+      summary: 'summary',
+      palace_analysis: 'analysis',
+      key_points: ['a'],
+      karmic_interactions: ['b'],
+      referenced_palaces: ['Mệnh'],
+      sihua_triggers: 'c',
+      modern_advice: 'd',
+      follow_up_suggestions: ['e'],
+    });
+
+    const sendMessage = jest.fn<Promise<string>, [unknown, string]>()
+      .mockResolvedValueOnce('answer-1')
+      .mockResolvedValueOnce('answer-2')
+      .mockResolvedValueOnce('answer-3');
+    mockCreateChatSession.mockImplementation(() => ({ sendMessage }));
+
+    await renderHarness();
+
+    await act(async () => {
+      latestResult?.handleKeyReady('AIza-fake', 'gemini-3.1-pro-preview');
+      await flushPromises();
+    });
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.currentChatSession).not.toBeNull();
+      expect(latestResult?.hasLastChatQuestion).toBe(false);
+    });
+
+    await act(async () => {
+      latestResult?.setQuestion('Câu hỏi gốc');
+      await flushPromises();
+    });
+    await act(async () => {
+      await latestResult?.handleSendMessage({ preventDefault() {} } as React.FormEvent);
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.currentThread?.turns).toHaveLength(2);
+      expect(latestResult?.currentThread?.turns[1]?.msg).toBe('answer-1');
+      expect(latestResult?.currentThread?.turns[1]?.modelName).toBe('gemini-3.1-pro-preview');
+      expect(latestResult?.hasLastChatQuestion).toBe(true);
+    });
+
+    await act(async () => {
+      await latestResult?.handleRegenerateLastChat();
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(latestResult?.currentThread?.turns).toHaveLength(2);
+      expect(latestResult?.currentThread?.turns[0]?.msg).toBe('Câu hỏi gốc');
+      expect(latestResult?.currentThread?.turns[1]?.msg).toBe('answer-2');
+    });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[1]?.[0]).toEqual(expect.objectContaining({ turns: [] }));
+
+    await act(async () => {
+      latestResult?.handleAutoRerunChange(true);
+      await flushPromises();
+    });
+    expect(latestResult?.autoRerunOnModelChange).toBe(true);
+
+    await act(async () => {
+      latestResult?.handleModelChange('gemini-2.5-flash');
+      await flushPromises();
+    });
+
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledTimes(3);
+      expect(latestResult?.currentThread?.turns).toHaveLength(2);
+      expect(latestResult?.currentThread?.turns[1]?.msg).toBe('answer-3');
+      expect(latestResult?.currentThread?.turns[1]?.modelName).toBe('gemini-2.5-flash');
+    });
+    expect(latestResult?.activeModel).toBe('gemini-2.5-flash');
+  });
 });

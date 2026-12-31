@@ -157,15 +157,43 @@ function getDefinitions(provider: AiModelProvider): AiModelDefinition[] {
   return provider === 'gemini' ? GEMINI_MODELS : AGENTROUTER_MODELS;
 }
 
+function buildCustomDefinitions(customModelIds: string[]): AiModelDefinition[] {
+  const seen = new Set<string>();
+  const definitions: AiModelDefinition[] = [];
+
+  for (const rawId of customModelIds) {
+    const id = rawId.trim();
+    if (!id || id.toLowerCase() === AUTO_MODEL_ID || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    definitions.push({
+      id,
+      name: id,
+      description: 'Model tùy chỉnh do bạn nhập. Khả dụng tùy quyền của API Key và nhà cung cấp.',
+      baselinePriority: 70,
+      isCustom: true,
+    });
+  }
+
+  return definitions;
+}
+
 /**
  * Xếp hạng theo điểm health thực tế trước. Khi hòa điểm (ví dụ cùng chưa có
  * dữ liệu), baselinePriority quyết định model khuyến nghị được thử trước.
  */
-export function getAiModelOptions(provider: AiModelProvider): AiModelOption[] {
-  const definitions = getDefinitions(provider);
-  const snapshots = AiTelemetryService.getSnapshots(definitions.map(definition => definition.id));
+export function getAiModelOptions(
+  provider: AiModelProvider,
+  customModelIds: string[] = [],
+): AiModelOption[] {
+  const definitions = [...getDefinitions(provider), ...buildCustomDefinitions(customModelIds)];
+  const uniqueDefinitions = definitions.filter((definition, index, items) =>
+    items.findIndex(candidate => candidate.id === definition.id) === index,
+  );
+  const snapshots = AiTelemetryService.getSnapshots(uniqueDefinitions.map(definition => definition.id));
 
-  return definitions
+  return uniqueDefinitions
     .map(definition => ({
       ...definition,
       health: snapshots[definition.id] ?? AiTelemetryService.getSnapshot(definition.id),
@@ -185,8 +213,11 @@ export function getAiModelOptions(provider: AiModelProvider): AiModelOption[] {
     });
 }
 
-export function getBestAiModel(provider: AiModelProvider): string {
-  return getAiModelOptions(provider)[0]?.id ?? HOSTED_GEMINI_MODEL;
+export function getBestAiModel(
+  provider: AiModelProvider,
+  customModelIds: string[] = [],
+): string {
+  return getAiModelOptions(provider, customModelIds)[0]?.id ?? HOSTED_GEMINI_MODEL;
 }
 
 /** "auto" hoặc chuỗi rỗng chọn model tốt nhất; ID cụ thể là lựa chọn thủ công. */

@@ -16,6 +16,7 @@ import { PalaceList } from './PalaceList';
 import { InsightDrawer } from './InsightDrawer';
 import { ChartOverview } from './chart/ChartOverview';
 import { ChartAtlas } from './chart/ChartAtlas';
+import { ChartCosmos } from './chart/ChartCosmos';
 import { ChartViewSwitcher } from './chart/ChartViewSwitcher';
 import { ExportMenu } from './chart/ExportMenu';
 import { getMainStarsLabel } from '../utils/chartUtils';
@@ -155,7 +156,7 @@ export const ZiWeiBoard: React.FC<ZiWeiBoardProps> = ({
   };
 
   return (
-    <div className={`ziwei-board-wrapper ${viewMode === 'atlas' ? 'is-atlas' : ''}`}>
+    <div className={`ziwei-board-wrapper ${viewMode === 'atlas' ? 'is-atlas' : ''} ${viewMode === 'cosmos' ? 'is-cosmos' : ''}`}>
       <div className="chart-toolbar">
         <ChartViewSwitcher value={viewMode} onChange={handleViewModeChange} />
 
@@ -215,7 +216,7 @@ export const ZiWeiBoard: React.FC<ZiWeiBoardProps> = ({
         </div>
       </div>
 
-      {activePalaceData && viewMode !== 'overview' && viewMode !== 'atlas' && (
+      {activePalaceData && (viewMode === 'list' || viewMode === 'board') && (
         <div className="focus-bar" role="status">
           <div className="focus-bar-info">
             <span className="eyebrow">Đang xem</span>
@@ -272,6 +273,18 @@ export const ZiWeiBoard: React.FC<ZiWeiBoardProps> = ({
 
       {viewMode === 'atlas' && (
         <ChartAtlas
+          chart={chart}
+          activePalace={activePalace}
+          showAuxStars={showAuxStars}
+          onSelectPalace={(palaceName) => onPalaceClick?.(palaceName)}
+          onOpenInsight={handleOpenPalaceInsight}
+          onAnalyzePalace={onAnalyzePalace}
+          onStarClick={handleStarClick}
+        />
+      )}
+
+      {viewMode === 'cosmos' && (
+        <ChartCosmos
           chart={chart}
           activePalace={activePalace}
           showAuxStars={showAuxStars}

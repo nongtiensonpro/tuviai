@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AiErrorCode,
   AiModelHealthSnapshot,
@@ -12,6 +12,10 @@ import type {
 } from '../core/types/ZiweiTypes';
 import { IS_FIREBASE_HOSTED_CONFIGURED } from '../config/firebase';
 import { AiTelemetryService } from '../services/AiTelemetryService';
+import {
+  AiPreferencesService,
+  normalizeCustomModelId,
+} from '../services/AiPreferencesService';
 import type { GeminiChatSession } from '../services/GeminiService';
 import type { AgentRouterChatSession } from '../services/AgentRouterService';
 import type { StructuredAiResponse } from '../services/PromptBuilder';
@@ -27,7 +31,6 @@ export type AiProvider = 'hosted' | 'gemini' | 'agentrouter';
 
 const INITIAL_AI_PROVIDER: AiProvider = IS_FIREBASE_HOSTED_CONFIGURED ? 'hosted' : 'gemini';
 const INITIAL_AI_MODEL = getBestAiModel(INITIAL_AI_PROVIDER);
-const INITIAL_MODEL_PREFERENCE = AUTO_MODEL_ID;
 
 type AnalysisStreamPhase = 'idle' | 'requesting' | 'receiving' | 'retrying';
 
@@ -100,6 +103,10 @@ interface UseAnalysisAiStateResult {
   loadingHint: string;
   activeModelHealthText: string;
   activeModelLatencyText: string;
+  temperature: number;
+  autoRerunOnModelChange: boolean;
+  customModelIds: string[];
+  hasLastChatQuestion: boolean;
   setQuestion: (value: string) => void;
   handleAnalyze: (specificPalace?: PalaceName) => Promise<void>;
   handleSendMessage: (e: React.FormEvent) => Promise<void>;
@@ -115,7 +122,14 @@ interface UseAnalysisAiStateResult {
   handleLockKey: () => void;
   handleUseOwnKey: () => void;
   handleUseHosted: () => void;
-  handleModelChange: (preference: string) => void;
+  handleModelChange: (preference: string, options?: { rerun?: boolean }) => void;
+  handleRerunAnalysis: () => void;
+  handleRegenerateLastChat: () => Promise<void>;
+  handleTemperatureChange: (value: number) => void;
+  handleAutoRerunChange: (enabled: boolean) => void;
+  handleAddCustomModel: (rawModelId: string) => { ok: boolean; modelId?: string; error?: string };
+  handleRemoveCustomModel: (modelId: string) => void;
+  handleResetTelemetry: () => void;
   handleDismissError: () => void;
 }
 
@@ -352,8 +366,19 @@ export function useAnalysisAiState({
   onNavigateFocus,
 }: UseAnalysisAiStateParams): UseAnalysisAiStateResult {
   const [apiKey, setApiKey] = useState<string>('');
-  const [selectedModel, setSelectedModel] = useState<string>(INITIAL_MODEL_PREFERENCE);
-  const [activeModel, setActiveModel] = useState<string>(INITIAL_AI_MODEL);
+  const [selectedModel, setSelectedModel] = useState<string>(() =>
+    AiPreferencesService.getModelPreference(INITIAL_AI_PROVIDER));
+  const [activeModel, setActiveModel] = useState<string>(() =>
+    resolveAiModelPreference(
+      AiPreferencesService.getModelPreference(INITIAL_AI_PROVIDER),
+      INITIAL_AI_PROVIDER,
+    ));
+  const [customModelIds, setCustomModelIds] = useState<string[]>(() =>
+    AiPreferencesService.getCustomModels(INITIAL_AI_PROVIDER));
+  const [temperature, setTemperature] = useState<number>(() => AiPreferencesService.getTemperature());
+  const [autoRerunOnModelChange, setAutoRerunOnModelChange] = useState<boolean>(() =>
+    AiPreferencesService.getAutoRerunOnModelChange());
+  const [telemetryVersion, setTelemetryVersion] = useState(0);
   const [aiProvider, setAiProvider] = useState<AiProvider>(INITIAL_AI_PROVIDER);
   const [isLoading, setIsLoading] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<StructuredAiResponse | null>(null);
@@ -369,7 +394,11 @@ export function useAnalysisAiState({
   const [pendingChatMessage, setPendingChatMessage] = useState<string | null>(null);
   const [pendingChatStartedAt, setPendingChatStartedAt] = useState<number | null>(null);
   const [pendingChatElapsedMs, setPendingChatElapsedMs] = useState(0);
-  const lastFailedUserMessageRef = useRef<string | null>(null);
+  const lastFailedRequestRef = useRef<{
+    message: string;
+    baseThread: AnalysisThread | null;
+    preserveDraft?: boolean;
+  } | null>(null);
   const [streamStatus, setStreamStatus] = useState<AnalysisStreamStatus>(IDLE_STREAM_STATUS);
   const analyzeRequestIdRef = useRef(0);
   const activeRequestAbortRef = useRef<AbortController | null>(null);
@@ -543,7 +572,11 @@ export function useAnalysisAiState({
     await analyzeWithModel(modelName, specificPalace);
   };
 
-  const analyzeWithModel = async (modelName: string, specificPalace?: PalaceName) => {
+  const analyzeWithModel = async (
+    modelName: string,
+    specificPalace?: PalaceName,
+    options?: { suppressFallback?: boolean },
+  ) => {
     if (!isAiReady) {
       setErrorState({
         message: 'Vui lòng mở khóa API key trước.',
@@ -591,6 +624,7 @@ export function useAnalysisAiState({
       const startedAt = Date.now();
       const requestOptions = {
         abortSignal: abortController.signal,
+        temperature,
         onStreamEvent: (event: { receivedChars: number; receivedChunks: number }) => {
           if (analyzeRequestIdRef.current !== requestId) {
             return;
@@ -667,6 +701,7 @@ export function useAnalysisAiState({
       }
 
       AiTelemetryService.recordSuccess(modelName, Date.now() - startedAt);
+      setTelemetryVersion(value => value + 1);
       const result: ModelAttemptResult = {
         response,
         modelName,
@@ -675,10 +710,12 @@ export function useAnalysisAiState({
         return;
       }
 
-      const thread = AnalysisThreadService.createThread(chart, focusArea, result.response, bridgeContext);
+      const thread = sourceThread && sourceThread.focusArea === focusArea
+        ? AnalysisThreadService.replaceAnalysis(chart, sourceThread, focusArea, result.response, bridgeContext)
+        : AnalysisThreadService.createThread(chart, focusArea, result.response, bridgeContext);
       AnalysisThreadService.saveThread(thread);
       syncThreadState(thread);
-      if (modelName !== activeModel) {
+      if (!options?.suppressFallback && modelName !== activeModel) {
         setFallbackState({
           fromModel: activeModel,
           toModel: modelName,
@@ -703,6 +740,7 @@ export function useAnalysisAiState({
       setSuggestedRecoveryModel(backupModel);
       setLastFailureScope('analysis');
       setActiveModelHealth(AiTelemetryService.recordFailure(modelName, nextError.code));
+      setTelemetryVersion(value => value + 1);
       if (nextError.code !== 'user_cancelled') {
         setErrorState(nextError);
         setIsShowingLastGoodResult(!!analysisResult);
@@ -751,8 +789,13 @@ export function useAnalysisAiState({
     );
   };
 
-  const sendMessageWithModel = async (userMessage: string, modelName: string) => {
-    if (!currentThread) {
+  const sendMessageWithModel = async (
+    userMessage: string,
+    modelName: string,
+    baseThread: AnalysisThread | null = currentThread,
+    options?: { preserveDraft?: boolean; forceNewSession?: boolean },
+  ) => {
+    if (!baseThread) {
       return;
     }
 
@@ -772,7 +815,7 @@ export function useAnalysisAiState({
       setPendingChatStartedAt(Date.now());
       setStreamStatus({
         phase: 'requesting',
-        focusArea: currentThread.focusArea,
+        focusArea: baseThread.focusArea,
         receivedChars: 0,
         receivedChunks: 0,
         attemptNumber: 1,
@@ -782,38 +825,54 @@ export function useAnalysisAiState({
       });
 
       let session;
+      const canReuseSession = !options?.forceNewSession
+        && modelName === activeModel
+        && Boolean(currentChatSession);
       if (aiProvider === 'hosted') {
         const { FirebaseAiService } = await loadFirebaseAiServiceModule();
-        session = modelName === activeModel && currentChatSession
-          ? currentChatSession
+        session = canReuseSession
+          ? currentChatSession!
           : FirebaseAiService.createChatSession(modelName);
       } else if (aiProvider === 'gemini') {
         const { GeminiService } = await loadGeminiServiceModule();
-        session = modelName === activeModel && currentChatSession
-          ? currentChatSession
+        session = canReuseSession
+          ? currentChatSession!
           : GeminiService.createChatSession(apiKey, modelName);
       } else {
         const { AgentRouterService } = await loadAgentRouterServiceModule();
-        session = modelName === activeModel && currentChatSession
-          ? currentChatSession
+        session = canReuseSession
+          ? currentChatSession!
           : AgentRouterService.createChatSession(apiKey, modelName);
       }
-      
+
+      if (!canReuseSession) {
+        setCurrentChatSession(session);
+      }
       const startedAt = Date.now();
-      const aiResponse = await session.sendMessage(currentThread, userMessage, {
+      const aiResponse = await session.sendMessage(baseThread, userMessage, {
         abortSignal: abortController.signal,
         chart,
+        temperature,
       });
       AiTelemetryService.recordSuccess(modelName, Date.now() - startedAt);
+      setTelemetryVersion(value => value + 1);
       setActiveModel(modelName);
       setActiveModelHealth(AiTelemetryService.getSnapshot(modelName));
 
-      const threadWithUserTurn = AnalysisThreadService.appendTurn(currentThread, 'user', userMessage);
-      const threadWithReply = AnalysisThreadService.appendTurn(threadWithUserTurn, 'ai', aiResponse);
+      const threadWithUserTurn = AnalysisThreadService.appendTurn(baseThread, 'user', userMessage);
+      const threadWithReply = AnalysisThreadService.appendTurn(
+        threadWithUserTurn,
+        'ai',
+        aiResponse,
+        Date.now(),
+        modelName,
+      );
       syncThreadState(threadWithReply);
       AnalysisThreadService.saveThread(threadWithReply);
-      setQuestion('');
-      lastFailedUserMessageRef.current = null;
+      if (!options?.preserveDraft) {
+        setQuestion('');
+      }
+      lastFailedRequestRef.current = null;
       setPendingChatMessage(null);
     } catch (err: unknown) {
       const baseError = toUiErrorState(err, 'Lỗi khi gửi tin nhắn.');
@@ -823,8 +882,13 @@ export function useAnalysisAiState({
         : null;
       setSuggestedRecoveryModel(backupModel);
       setLastFailureScope('chat');
-      lastFailedUserMessageRef.current = userMessage;
+      lastFailedRequestRef.current = {
+        message: userMessage,
+        baseThread,
+        preserveDraft: options?.preserveDraft,
+      };
       setActiveModelHealth(AiTelemetryService.recordFailure(modelName, nextError.code));
+      setTelemetryVersion(value => value + 1);
       if (nextError.code !== 'user_cancelled') {
         setErrorState(nextError);
       }
@@ -837,6 +901,46 @@ export function useAnalysisAiState({
     }
   };
 
+  const regenerateLastChatTurn = async (modelName: string) => {
+    if (!currentThread) {
+      return;
+    }
+
+    const { turns } = currentThread;
+    let lastUserIndex = -1;
+    for (let index = turns.length - 1; index >= 0; index -= 1) {
+      if (turns[index]?.role === 'user') {
+        lastUserIndex = index;
+        break;
+      }
+    }
+
+    if (lastUserIndex < 0) {
+      return;
+    }
+
+    const userMessage = turns[lastUserIndex]!.msg;
+    const baseThread = AnalysisThreadService.truncateTurns(currentThread, lastUserIndex);
+    await sendMessageWithModel(userMessage, modelName, baseThread, {
+      preserveDraft: true,
+      forceNewSession: true,
+    });
+  };
+
+  const handleRegenerateLastChat = async () => {
+    if (isLoading) {
+      return;
+    }
+    await regenerateLastChatTurn(resolveAiModelPreference(selectedModel, aiProvider));
+  };
+
+  const handleRerunAnalysis = () => {
+    if (isLoading) {
+      return;
+    }
+    void handleAnalyze(currentFocus === 'overall' ? undefined : currentFocus);
+  };
+
   const handleResetThread = () => {
     if (!currentThread) return;
     const reset = AnalysisThreadService.resetConversation(currentThread);
@@ -845,6 +949,7 @@ export function useAnalysisAiState({
     setLastFailureScope(null);
     setSuggestedRecoveryModel(null);
     setQuestion('');
+    lastFailedRequestRef.current = null;
   };
 
   const handleNavigateFocus = (focusArea: AnalysisFocusArea) => {
@@ -883,11 +988,104 @@ export function useAnalysisAiState({
   const loadingMessage = getLoadingMessage();
   const loadingHint = getLoadingHint();
 
-  const modelOptions = getAiModelOptions(aiProvider);
+  const modelOptions = useMemo(
+    () => getAiModelOptions(aiProvider, customModelIds),
+    [aiProvider, customModelIds, telemetryVersion],
+  );
+  const hasLastChatQuestion = Boolean(currentThread?.turns.some(turn => turn.role === 'user'));
   const activeModelHealthText = formatHealthLabel(activeModelHealth);
   const activeModelLatencyText = activeModelHealth.averageLatencyMs
     ? `Độ trễ gần đây khoảng ${(activeModelHealth.averageLatencyMs / 1000).toFixed(1)} giây.`
     : 'Chưa có dữ liệu độ trễ cho model này.';
+
+  const handleModelChange = (preference: string, options?: { rerun?: boolean }) => {
+    if (!preference) {
+      return;
+    }
+
+    cancelActiveAnalysis();
+    cancelActiveChatRequest();
+    const resolved = resolveAiModelPreference(preference, aiProvider);
+    setSelectedModel(preference);
+    setActiveModel(resolved);
+    setCurrentChatSession(null);
+    AiPreferencesService.setModelPreference(aiProvider, preference);
+    setErrorState(null);
+    setFallbackState(null);
+    setIsShowingLastGoodResult(false);
+    setLastFailureScope(null);
+    setSuggestedRecoveryModel(null);
+
+    const shouldRerun = options?.rerun ?? autoRerunOnModelChange;
+    if (!shouldRerun || !isAiReady) {
+      return;
+    }
+
+    if (hasLastChatQuestion) {
+      void regenerateLastChatTurn(resolved);
+      return;
+    }
+
+    if (hasAnalysisResult || lastFailureScope === 'analysis' || currentThread) {
+      const focus = currentThread?.focusArea ?? currentFocus;
+      void analyzeWithModel(
+        resolved,
+        focus === 'overall' ? undefined : focus,
+        { suppressFallback: true },
+      );
+    }
+  };
+
+  const handleTemperatureChange = (value: number) => {
+    setTemperature(AiPreferencesService.setTemperature(value));
+  };
+
+  const handleAutoRerunChange = (enabled: boolean) => {
+    AiPreferencesService.setAutoRerunOnModelChange(enabled);
+    setAutoRerunOnModelChange(enabled);
+  };
+
+  const handleAddCustomModel = (rawModelId: string): { ok: boolean; modelId?: string; error?: string } => {
+    const normalized = normalizeCustomModelId(rawModelId);
+    if (!normalized) {
+      return {
+        ok: false,
+        error: 'ID model không hợp lệ. Chỉ dùng chữ, số và các ký tự . _ : / - (tối đa 120 ký tự).',
+      };
+    }
+
+    const existingOption = modelOptions.find(option => option.id === normalized);
+    if (existingOption && !existingOption.isCustom) {
+      handleModelChange(normalized);
+      return { ok: true, modelId: normalized };
+    }
+
+    const saved = AiPreferencesService.addCustomModel(aiProvider, normalized);
+    if (!saved) {
+      return {
+        ok: false,
+        error: 'Không thể thêm model. Mỗi nhà cung cấp tối đa 12 model tùy chỉnh.',
+      };
+    }
+
+    setCustomModelIds(AiPreferencesService.getCustomModels(aiProvider));
+    handleModelChange(saved);
+    return { ok: true, modelId: saved };
+  };
+
+  const handleRemoveCustomModel = (modelId: string) => {
+    const next = AiPreferencesService.removeCustomModel(aiProvider, modelId);
+    setCustomModelIds(next);
+    if (selectedModel === modelId) {
+      handleModelChange(AUTO_MODEL_ID, { rerun: false });
+    }
+  };
+
+  const handleResetTelemetry = () => {
+    AiTelemetryService.resetAll();
+    setTelemetryVersion(value => value + 1);
+    setActiveModelHealth(AiTelemetryService.getSnapshot(activeModel));
+  };
 
   return {
     apiKey,
@@ -919,6 +1117,10 @@ export function useAnalysisAiState({
     loadingHint,
     activeModelHealthText,
     activeModelLatencyText,
+    temperature,
+    autoRerunOnModelChange,
+    customModelIds,
+    hasLastChatQuestion,
     setQuestion,
     handleAnalyze,
     handleSendMessage,
@@ -937,16 +1139,25 @@ export function useAnalysisAiState({
     cancelActiveAnalysis,
     cancelActiveChatRequest,
     retryLastMessage: async () => {
-      if (lastFailedUserMessageRef.current) {
+      const failed = lastFailedRequestRef.current;
+      if (failed) {
         await sendMessageWithModel(
-          lastFailedUserMessageRef.current,
+          failed.message,
           resolveAiModelPreference(selectedModel, aiProvider),
+          failed.baseThread ?? currentThread,
+          { preserveDraft: failed.preserveDraft },
         );
       }
     },
     retryLastMessageWithSuggestedModel: async () => {
-      if (lastFailedUserMessageRef.current && suggestedRecoveryModel) {
-        await sendMessageWithModel(lastFailedUserMessageRef.current, suggestedRecoveryModel);
+      const failed = lastFailedRequestRef.current;
+      if (failed && suggestedRecoveryModel) {
+        await sendMessageWithModel(
+          failed.message,
+          suggestedRecoveryModel,
+          failed.baseThread ?? currentThread,
+          { preserveDraft: failed.preserveDraft },
+        );
       }
     },
     handleKeyReady: (key: string, model: string, provider: AiProvider = 'gemini') => {
@@ -955,6 +1166,9 @@ export function useAnalysisAiState({
       setSelectedModel(model);
       setActiveModel(resolveAiModelPreference(model, targetProvider));
       setAiProvider(targetProvider);
+      setCustomModelIds(AiPreferencesService.getCustomModels(targetProvider));
+      AiPreferencesService.setModelPreference(targetProvider, model);
+      lastFailedRequestRef.current = null;
       setErrorState(null);
       setFallbackState(null);
       setIsShowingLastGoodResult(false);
@@ -972,15 +1186,19 @@ export function useAnalysisAiState({
       setQuestion('');
       setPendingChatMessage(null);
       setPendingChatStartedAt(null);
+      lastFailedRequestRef.current = null;
     },
     handleUseOwnKey: () => {
       cancelActiveAnalysis();
       cancelActiveChatRequest();
+      const preferred = AiPreferencesService.getModelPreference('gemini');
       setApiKey('');
       setAiProvider('gemini');
-      setSelectedModel(AUTO_MODEL_ID);
-      setActiveModel(getBestAiModel('gemini'));
+      setSelectedModel(preferred);
+      setActiveModel(resolveAiModelPreference(preferred, 'gemini'));
+      setCustomModelIds(AiPreferencesService.getCustomModels('gemini'));
       setCurrentChatSession(null);
+      lastFailedRequestRef.current = null;
       setErrorState(null);
       setFallbackState(null);
       setIsShowingLastGoodResult(false);
@@ -995,11 +1213,14 @@ export function useAnalysisAiState({
       }
       cancelActiveAnalysis();
       cancelActiveChatRequest();
+      const preferred = AiPreferencesService.getModelPreference('hosted');
       setApiKey('');
       setAiProvider('hosted');
-      setSelectedModel(AUTO_MODEL_ID);
-      setActiveModel(getBestAiModel('hosted'));
+      setSelectedModel(preferred);
+      setActiveModel(resolveAiModelPreference(preferred, 'hosted'));
+      setCustomModelIds(AiPreferencesService.getCustomModels('hosted'));
       setCurrentChatSession(null);
+      lastFailedRequestRef.current = null;
       setErrorState(null);
       setFallbackState(null);
       setIsShowingLastGoodResult(false);
@@ -1008,22 +1229,14 @@ export function useAnalysisAiState({
       setPendingChatMessage(null);
       setPendingChatStartedAt(null);
     },
-    handleModelChange: (preference: string) => {
-      if (!preference) {
-        return;
-      }
-
-      cancelActiveAnalysis();
-      cancelActiveChatRequest();
-      setSelectedModel(preference);
-      setActiveModel(resolveAiModelPreference(preference, aiProvider));
-      setCurrentChatSession(null);
-      setErrorState(null);
-      setFallbackState(null);
-      setIsShowingLastGoodResult(false);
-      setLastFailureScope(null);
-      setSuggestedRecoveryModel(null);
-    },
+    handleModelChange,
+    handleRerunAnalysis,
+    handleRegenerateLastChat,
+    handleTemperatureChange,
+    handleAutoRerunChange,
+    handleAddCustomModel,
+    handleRemoveCustomModel,
+    handleResetTelemetry,
     handleDismissError: () => {
       setErrorState(null);
       setLastFailureScope(null);

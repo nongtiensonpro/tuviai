@@ -54,6 +54,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
     loadingHint,
     activeModelHealthText,
     activeModelLatencyText,
+    temperature,
+    autoRerunOnModelChange,
+    hasLastChatQuestion,
     setQuestion,
     handleAnalyze,
     handleSendMessage,
@@ -69,6 +72,13 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
     handleUseOwnKey,
     handleUseHosted,
     handleModelChange,
+    handleRerunAnalysis,
+    handleRegenerateLastChat,
+    handleTemperatureChange,
+    handleAutoRerunChange,
+    handleAddCustomModel,
+    handleRemoveCustomModel,
+    handleResetTelemetry,
     handleDismissError,
     suggestedRecoveryModel,
     lastFailureScope,
@@ -101,9 +111,21 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
           isAiReady={isAiReady}
           isHostedMode={isHostedMode}
           currentThread={currentThread}
+          temperature={temperature}
+          autoRerunOnModelChange={autoRerunOnModelChange}
+          hasAnalysisResult={Boolean(analysisResult)}
+          hasLastChatQuestion={hasLastChatQuestion}
+          isLoading={isLoading}
           onResetThread={() => setConfirmAction('reset')}
           onLockKey={() => setConfirmAction('lock')}
           onModelChange={handleModelChange}
+          onRerunAnalysis={handleRerunAnalysis}
+          onRegenerateLastChat={() => void handleRegenerateLastChat()}
+          onTemperatureChange={handleTemperatureChange}
+          onAutoRerunChange={handleAutoRerunChange}
+          onAddCustomModel={handleAddCustomModel}
+          onRemoveCustomModel={handleRemoveCustomModel}
+          onResetTelemetry={handleResetTelemetry}
         />
 
         {!isAiReady ? (

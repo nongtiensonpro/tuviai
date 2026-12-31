@@ -50,4 +50,27 @@ describe('AiModelCatalog', () => {
     expect(resolveAiModelPreference(undefined, 'hosted')).toBe('gemini-3.5-flash-lite');
     expect(resolveAiModelPreference('gemini-4-hydrogen', 'hosted')).toBe('gemini-4-hydrogen');
   });
+
+  it('includes user custom models in the catalog and can rank them first after telemetry', () => {
+    const withCustom = getAiModelOptions('gemini', ['gemini-2.5-pro-exp', 'gemini-2.5-pro-exp', 'auto']);
+    expect(withCustom.filter(option => option.isCustom)).toHaveLength(1);
+    expect(withCustom.find(option => option.id === 'gemini-2.5-pro-exp')?.isCustom).toBe(true);
+
+    AiTelemetryService.recordSuccess('gemini-2.5-pro-exp', 400);
+    expect(getBestAiModel('gemini', ['gemini-2.5-pro-exp'])).toBe('gemini-2.5-pro-exp');
+    expect(resolveAiModelPreference('gemini-2.5-pro-exp', 'gemini')).toBe('gemini-2.5-pro-exp');
+  });
+
+  it('can reset telemetry for a single model or all models', () => {
+    AiTelemetryService.recordSuccess('gemini-2.5-flash', 600);
+    AiTelemetryService.recordSuccess('gemini-2.5-pro-exp', 500);
+
+    AiTelemetryService.resetModel('gemini-2.5-pro-exp');
+    expect(AiTelemetryService.getSnapshot('gemini-2.5-pro-exp').healthLabel).toBe('unknown');
+    expect(AiTelemetryService.getSnapshot('gemini-2.5-flash').healthLabel).not.toBe('unknown');
+
+    AiTelemetryService.resetAll();
+    expect(AiTelemetryService.getSnapshot('gemini-2.5-flash').healthLabel).toBe('unknown');
+    expect(getBestAiModel('gemini')).toBe('gemini-3.1-pro-preview');
+  });
 });

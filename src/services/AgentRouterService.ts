@@ -31,12 +31,15 @@ export interface AgentRouterAnalyzeOptions {
   onRetryAttempt?: (attempt: AiRetryAttempt) => void;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
+  /** Độ sáng tạo 0–1.5 do người dùng chọn; mặc định 0.7 */
+  temperature?: number;
 }
 
 export interface AgentRouterChatOptions {
   onRetryAttempt?: (attempt: AiRetryAttempt) => void;
   abortSignal?: AbortSignal;
   timeoutMs?: number;
+  temperature?: number;
   /** Lá số gốc hiện tại để follow-up vẫn tra cứu được đủ 12 cung */
   chart?: ZiweiChart;
 }
@@ -45,6 +48,14 @@ const DEFAULT_ANALYZE_TIMEOUT_MS = 60_000;
 const DEFAULT_CHAT_TIMEOUT_MS = 35_000;
 const MAX_RETRY_ATTEMPTS = 3;
 const BASE_RETRY_DELAY_MS = 1_500;
+const DEFAULT_TEMPERATURE = 0.7;
+
+function normalizeTemperature(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_TEMPERATURE;
+  }
+  return Math.min(1.5, Math.max(0, value));
+}
 
 export class AgentRouterServiceError extends Error implements AiServiceErrorDetails {
   code: AiErrorCode;
@@ -377,7 +388,7 @@ export class AgentRouterService {
             { role: "system", content: systemInstruction },
             { role: "user", content: prompt }
           ],
-          temperature: 0.7,
+          temperature: normalizeTemperature(options?.temperature),
           stream: true,
           // Sử dụng json_object để đảm bảo tương thích tốt nhất với mọi model hỗ trợ JSON Mode
           response_format: {
@@ -472,7 +483,7 @@ export class AgentRouterService {
                 { role: "system", content: PromptBuilder.buildFollowUpSystemInstruction() },
                 { role: "user", content: PromptBuilder.buildFollowUpPrompt(thread, msg, options?.chart) }
               ],
-              temperature: 0.7,
+              temperature: normalizeTemperature(options?.temperature),
               stream: false,
             }, {
               signal: options?.abortSignal,

@@ -133,6 +133,7 @@ describe('ZiWeiBoard', () => {
     const listButton = buttons.find((button) => button.textContent?.includes('12 cung'));
     const boardButton = buttons.find((button) => button.textContent?.includes('Bàn 4×4'));
     const atlasButton = buttons.find((button) => button.textContent?.includes('Thiên đồ'));
+    const cosmosButton = buttons.find((button) => button.textContent?.includes('Dạ Tinh'));
 
     expect(overviewButton?.getAttribute('aria-pressed')).toBe('true');
     expect(listButton?.getAttribute('aria-pressed')).toBe('false');
@@ -165,6 +166,17 @@ describe('ZiWeiBoard', () => {
 
     const savedAtlas = JSON.parse(localStorage.getItem('tuviai_chart_preferences_v1') || '{}') as { viewMode?: string };
     expect(savedAtlas.viewMode).toBe('atlas');
+
+    await act(async () => {
+      cosmosButton?.click();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.cosmos-stage')).toBeTruthy();
+    expect(container.querySelectorAll('.cosmos-node')).toHaveLength(12);
+    expect(cosmosButton?.getAttribute('aria-pressed')).toBe('true');
+
+    const savedCosmos = JSON.parse(localStorage.getItem('tuviai_chart_preferences_v1') || '{}') as { viewMode?: string };
+    expect(savedCosmos.viewMode).toBe('cosmos');
   });
 
   it('hides auxiliary stars by default and reveals them from the toolbar', async () => {
