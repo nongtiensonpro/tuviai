@@ -17,11 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,11 +41,34 @@ jobs:
           PUBLIC_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.PUBLIC_FIREBASE_APP_CHECK_SITE_KEY || secrets.PUBLIC_FIREBASE_APP_CHECK_SITE_KEY }}
           PUBLIC_FIREBASE_AI_MODEL: ${{ vars.PUBLIC_FIREBASE_AI_MODEL || 'gemini-3.5-flash-lite' }}
 
+      # Upload and deploy must be in separate jobs: deploy-pages lists the run's
+      # artifacts through an eventually-consistent service. Running it right
+      # after upload in the same job intermittently returns "Found 0 artifact(s)"
+      # even though the artifact exists (actions/deploy-pages#451).
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist/
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment_retry.outputs.page_url || steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      # Artifact listings can lag for up to tens of seconds after upload.
+      # Retry once after waiting before failing the deployment.
+      - name: Wait before retrying deployment
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+
+      - name: Retry deploy to GitHub Pages
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
