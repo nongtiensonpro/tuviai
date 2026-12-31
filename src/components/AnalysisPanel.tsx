@@ -30,6 +30,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
     apiKey,
     selectedModel,
     activeModel,
+    modelOptions,
     aiProvider,
     isHostedMode,
     isAiReady,
@@ -67,6 +68,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
     handleLockKey,
     handleUseOwnKey,
     handleUseHosted,
+    handleModelChange,
     handleDismissError,
     suggestedRecoveryModel,
     lastFailureScope,
@@ -91,6 +93,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
         <AnalysisHeader
           activeModel={activeModel}
           selectedModel={selectedModel}
+          modelOptions={modelOptions}
           activeModelHealthText={activeModelHealthText}
           activeModelLatencyText={activeModelLatencyText}
           visiblePalaceFocus={visiblePalaceFocus}
@@ -100,6 +103,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ chart, targetPalac
           currentThread={currentThread}
           onResetThread={() => setConfirmAction('reset')}
           onLockKey={() => setConfirmAction('lock')}
+          onModelChange={handleModelChange}
         />
 
         {!isAiReady ? (

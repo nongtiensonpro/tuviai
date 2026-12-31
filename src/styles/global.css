@@ -1694,6 +1694,32 @@ select.input option {
   margin: 6px 0 0;
 }
 
+.analysis-model-picker {
+  display: grid;
+  gap: 6px;
+  max-width: 520px;
+  margin-top: 12px;
+}
+
+.analysis-model-picker > label {
+  color: var(--color-text-subtle);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.analysis-model-select {
+  min-height: 38px;
+  padding-block: 7px;
+  font-size: 0.8rem;
+}
+
+.analysis-model-picker > p {
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
 .analysis-intro {
   display: flex;
   flex-direction: column;

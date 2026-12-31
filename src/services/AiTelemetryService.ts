@@ -158,6 +158,14 @@ export class AiTelemetryService {
     return buildHealthSnapshot(store.records[modelName] ?? null, modelName);
   }
 
+  static getSnapshots(modelNames: string[]): Record<string, AiModelHealthSnapshot> {
+    const store = loadStore();
+    return modelNames.reduce<Record<string, AiModelHealthSnapshot>>((snapshots, modelName) => {
+      snapshots[modelName] = buildHealthSnapshot(store.records[modelName] ?? null, modelName);
+      return snapshots;
+    }, {});
+  }
+
   static rankModels(models: string[]): string[] {
     const store = loadStore();
     return [...models]

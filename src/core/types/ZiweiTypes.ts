@@ -649,6 +649,21 @@ export interface AiModelHealthSnapshot {
   lastErrorCode?: AiErrorCode;
 }
 
+export type AiModelProvider = 'hosted' | 'gemini' | 'agentrouter';
+
+/** Model được ứng dụng hỗ trợ; baselinePriority chỉ dùng khi telemetry hòa điểm */
+export interface AiModelDefinition {
+  id: string;
+  name: string;
+  description: string;
+  baselinePriority: number;
+}
+
+/** Model kèm chỉ số thực tế trên thiết bị để hiển thị và xếp hạng tự động */
+export interface AiModelOption extends AiModelDefinition {
+  health: AiModelHealthSnapshot;
+}
+
 /** Thông tin người dùng nhập để lập lá số */
 export interface BirthInfo {
   day: number;

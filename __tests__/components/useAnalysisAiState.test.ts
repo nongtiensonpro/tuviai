@@ -241,6 +241,53 @@ describe('useAnalysisAiState', () => {
     );
   });
 
+  it('uses the healthiest model in auto mode and respects a manual model override', async () => {
+    AiTelemetryService.recordSuccess('gemini-2.5-flash', 700);
+    mockAnalyzeChartJSON.mockResolvedValue({
+      summary: 'summary',
+      palace_analysis: 'analysis',
+      key_points: ['a'],
+      karmic_interactions: ['b'],
+      referenced_palaces: ['Mệnh'],
+      sihua_triggers: 'c',
+      modern_advice: 'd',
+      follow_up_suggestions: ['e'],
+    });
+
+    await renderHarness();
+
+    await act(async () => {
+      latestResult?.handleKeyReady('AIza-fake', 'auto');
+      await flushPromises();
+    });
+
+    expect(latestResult?.selectedModel).toBe('auto');
+    expect(latestResult?.activeModel).toBe('gemini-2.5-flash');
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    expect(mockAnalyzeChartJSON.mock.calls[0]?.[4]).toBe('gemini-2.5-flash');
+
+    await act(async () => {
+      latestResult?.handleModelChange('gemini-3.1-pro-preview');
+      await flushPromises();
+    });
+
+    expect(latestResult?.selectedModel).toBe('gemini-3.1-pro-preview');
+    expect(latestResult?.activeModel).toBe('gemini-3.1-pro-preview');
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    const lastCall = mockAnalyzeChartJSON.mock.calls[mockAnalyzeChartJSON.mock.calls.length - 1];
+    expect(lastCall?.[4]).toBe('gemini-3.1-pro-preview');
+  });
+
   it('updates health text from telemetry after a successful analysis', async () => {
     mockAnalyzeChartJSON.mockResolvedValue({
       summary: 'summary',

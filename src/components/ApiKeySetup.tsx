@@ -5,6 +5,12 @@
  */
 import React, { useState, useEffect } from 'react';
 import { Icon } from './ui/Icon';
+import {
+  AUTO_MODEL_ID,
+  formatAiModelHealthShort,
+  getAiModelOptions,
+  resolveAiModelPreference,
+} from '../services/AiModelCatalog';
 
 export type AiProvider = 'gemini' | 'agentrouter';
 
@@ -50,34 +56,11 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
   const [mode, setMode] = useState<'setup' | 'unlock'>('unlock');
   const [keyStatus, setKeyStatus] = useState<KeyStatus>('idle');
   const [showGuide, setShowGuide] = useState(false);
-  const [selectedModel, setSelectedModel] = useState('gemini-flash-latest');
+  const [selectedModel, setSelectedModel] = useState(AUTO_MODEL_ID);
   const [modelsInfo, setModelsInfo] = useState<ModelsInfo | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  const geminiModels = [
-    { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro (Khuyên dùng)', desc: 'Mạnh nhất, luận giải chuyên sâu' },
-    { id: 'gemini-3.1-flash-lite-preview', name: 'Gemini 3.1 Flash-Lite (Mini)', desc: 'Phiên bản rút gọn 3.1' },
-    { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash (Khuyên dùng)', desc: 'Mạnh nhất, nhanh, giá rẻ' },
-    { id: 'gemini-pro-latest', name: 'Gemini Pro (Mới nhất)', desc: 'Phiên Pro mới nhất' },
-    { id: 'gemini-flash-latest', name: 'Gemini Flash (Mới nhất)', desc: 'Phiên nhanh mới nhất' },
-    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (Ổn định)', desc: 'Phiên bản Pro ổn định cao' },
-    { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (Tốc độ)', desc: 'Nhanh, phổ thông, ít lỗi API nhất' },
-  ];
-
-  const agentRouterModels = [
-    { id: 'claude-opus-4-6', name: 'Claude Opus 4.6 (Mới)', desc: 'Model Opus mới nhất' },
-    { id: 'claude-opus-4-7', name: 'Claude Opus 4.7 (Mới)', desc: 'Model Opus mới nhất' },
-    { id: 'claude-opus-4-8', name: 'Claude Opus 4.8 (Mới)', desc: 'Model Opus mới nhất' },
-    { id: 'glm-5.2', name: 'GLM 5.2 (Mới)', desc: 'ChatGLM phiên bản mới' },
-    { id: 'gpt-5.5', name: 'GPT 5.5 (Mới)', desc: 'Model OpenAI GPT thế hệ mới' },
-    { id: 'deepseek/deepseek-chat', name: 'DeepSeek Chat (V3)', desc: 'Mạnh mẽ, cực rẻ và phân tích tốt' },
-    { id: 'anthropic/claude-3-5-sonnet', name: 'Claude 3.5 Sonnet', desc: 'Cực kỳ thông minh và tự nhiên' },
-    { id: 'openai/gpt-4o-mini', name: 'GPT-4o Mini', desc: 'Rất nhanh và hiệu quả' },
-    { id: 'openai/gpt-4o', name: 'GPT-4o', desc: 'Model đa năng hàng đầu' },
-    { id: 'deepseek/deepseek-reasoner', name: 'DeepSeek Reasoner (R1)', desc: 'Mô hình suy luận chuyên sâu' },
-  ];
-
-  const models = provider === 'gemini' ? geminiModels : agentRouterModels;
+  const models = getAiModelOptions(provider);
 
   const updateStateForProvider = (targetProvider: AiProvider) => {
     let keyExists = false;
@@ -90,10 +73,10 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
     setMode(keyExists ? 'unlock' : 'setup');
 
     if (targetProvider === 'gemini') {
-      const savedModel = localStorage.getItem('gemini_model_preference') || 'gemini-flash-latest';
+      const savedModel = localStorage.getItem('gemini_model_preference') || AUTO_MODEL_ID;
       setSelectedModel(savedModel);
     } else {
-      const savedModel = localStorage.getItem('agentrouter_model_preference') || 'deepseek/deepseek-chat';
+      const savedModel = localStorage.getItem('agentrouter_model_preference') || AUTO_MODEL_ID;
       setSelectedModel(savedModel);
     }
 
@@ -122,13 +105,14 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
   const testApiKey = async (keyToTest: string) => {
     if (!keyToTest || keyToTest.length < 5) return;
     setKeyStatus('testing');
+    const modelToTest = resolveAiModelPreference(selectedModel, provider);
 
     if (provider === 'gemini') {
       try {
         const { GoogleGenAI } = await loadGoogleGenAiModule();
         const ai = new GoogleGenAI({ apiKey: keyToTest });
         await ai.models.generateContent({
-          model: selectedModel,
+          model: modelToTest,
           contents: 'Hello',
           config: { maxOutputTokens: 5 },
         });
@@ -147,7 +131,7 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
           Authorization: `Bearer ${keyToTest}`,
         },
         body: JSON.stringify({
-          model: selectedModel,
+          model: modelToTest,
           messages: [{ role: 'user', content: 'say hi' }],
           max_tokens: 5,
         }),
@@ -376,10 +360,16 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({ onKeyReady }) => {
         value={selectedModel}
         onChange={e => setSelectedModel(e.target.value)}
       >
-        {models.map(m => (
-          <option key={m.id} value={m.id}>{m.name} — {m.desc}</option>
+        <option value={AUTO_MODEL_ID}>Tự động — model có chỉ số tốt nhất</option>
+        {models.map(option => (
+          <option key={option.id} value={option.id} title={option.description}>
+            {option.name} · {formatAiModelHealthShort(option)}
+          </option>
         ))}
       </select>
+      <p className="field-hint">
+        “Tự động” ưu tiên tỉ lệ thành công và độ trễ đo trên thiết bị này. Chọn một model cụ thể nếu bạn muốn khóa lựa chọn.
+      </p>
     </div>
   );
 

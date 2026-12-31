@@ -19,6 +19,12 @@ function setInputValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+function setSelectValue(select: HTMLSelectElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+  setter?.call(select, value);
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 async function flush(): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -81,7 +87,7 @@ describe('ApiKeySetup', () => {
 
     expect(mockEncrypt).toHaveBeenCalledWith('AIza-test-key', '123456');
     expect(localStorage.getItem('tuviai_encrypted_apikey_gemini')).toBe('encrypted-value');
-    expect(onKeyReady).toHaveBeenCalledWith('AIza-test-key', 'gemini-flash-latest', 'gemini');
+    expect(onKeyReady).toHaveBeenCalledWith('AIza-test-key', 'auto', 'gemini');
   });
 
   it('unlocks a previously stored key with the local password', async () => {
@@ -105,7 +111,31 @@ describe('ApiKeySetup', () => {
     await flush();
 
     expect(mockDecrypt).toHaveBeenCalledWith('encrypted-value', '123456');
-    expect(onKeyReady).toHaveBeenCalledWith('AIza-decoded-key', 'gemini-flash-latest', 'gemini');
+    expect(onKeyReady).toHaveBeenCalledWith('AIza-decoded-key', 'auto', 'gemini');
+  });
+
+  it('lets the user lock a manual model instead of automatic selection', async () => {
+    localStorage.setItem('tuviai_encrypted_apikey_gemini', 'encrypted-value');
+    const onKeyReady = jest.fn();
+    await renderSetup(onKeyReady);
+
+    const modelSelect = container.querySelector<HTMLSelectElement>('#unlock-model')!;
+    expect(modelSelect.querySelector('option[value="auto"]')).toBeTruthy();
+
+    await act(async () => {
+      setSelectValue(modelSelect, 'gemini-2.5-flash');
+      setInputValue(container.querySelector<HTMLInputElement>('#unlock-password')!, '123456');
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(onKeyReady).toHaveBeenCalledWith('AIza-decoded-key', 'gemini-2.5-flash', 'gemini');
+    expect(localStorage.getItem('gemini_model_preference')).toBe('gemini-2.5-flash');
   });
 
   it('keeps AgentRouter behind advanced options', async () => {

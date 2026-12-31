@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   AiErrorCode,
   AiModelHealthSnapshot,
+  AiModelOption,
   AiRetryAttempt,
   AiServiceErrorDetails,
   AnalysisFocusArea,
@@ -9,17 +10,24 @@ import type {
   PalaceName,
   ZiweiChart,
 } from '../core/types/ZiweiTypes';
-import { HOSTED_GEMINI_MODEL, IS_FIREBASE_HOSTED_CONFIGURED } from '../config/firebase';
+import { IS_FIREBASE_HOSTED_CONFIGURED } from '../config/firebase';
 import { AiTelemetryService } from '../services/AiTelemetryService';
 import type { GeminiChatSession } from '../services/GeminiService';
 import type { AgentRouterChatSession } from '../services/AgentRouterService';
 import type { StructuredAiResponse } from '../services/PromptBuilder';
 import { AnalysisThreadService } from '../services/AnalysisThreadService';
+import {
+  AUTO_MODEL_ID,
+  getAiModelOptions,
+  getBestAiModel,
+  resolveAiModelPreference,
+} from '../services/AiModelCatalog';
 
 export type AiProvider = 'hosted' | 'gemini' | 'agentrouter';
 
 const INITIAL_AI_PROVIDER: AiProvider = IS_FIREBASE_HOSTED_CONFIGURED ? 'hosted' : 'gemini';
-const INITIAL_AI_MODEL = IS_FIREBASE_HOSTED_CONFIGURED ? HOSTED_GEMINI_MODEL : 'gemini-3.1-pro-preview';
+const INITIAL_AI_MODEL = getBestAiModel(INITIAL_AI_PROVIDER);
+const INITIAL_MODEL_PREFERENCE = AUTO_MODEL_ID;
 
 type AnalysisStreamPhase = 'idle' | 'requesting' | 'receiving' | 'retrying';
 
@@ -61,8 +69,10 @@ interface UseAnalysisAiStateParams {
 
 interface UseAnalysisAiStateResult {
   apiKey: string;
+  /** "auto" hoặc ID model do người dùng khóa thủ công */
   selectedModel: string;
   activeModel: string;
+  modelOptions: AiModelOption[];
   aiProvider: AiProvider;
   isHostedMode: boolean;
   isAiReady: boolean;
@@ -105,6 +115,7 @@ interface UseAnalysisAiStateResult {
   handleLockKey: () => void;
   handleUseOwnKey: () => void;
   handleUseHosted: () => void;
+  handleModelChange: (preference: string) => void;
   handleDismissError: () => void;
 }
 
@@ -306,7 +317,10 @@ function shouldTryFallbackModel(code: AiErrorCode): boolean {
 
 function getFallbackModels(preferredModel: string, currentModel: string, provider: AiProvider): string[] {
   const order = provider === 'gemini' ? FALLBACK_MODEL_ORDER : AGENTROUTER_FALLBACK_MODEL_ORDER;
-  const candidates = [preferredModel, currentModel, ...order]
+  const preferredCandidate = preferredModel === AUTO_MODEL_ID
+    ? getBestAiModel(provider)
+    : preferredModel;
+  const candidates = [preferredCandidate, currentModel, ...order]
     .filter((model, index, items): model is string => Boolean(model) && items.indexOf(model) === index)
     .filter(model => model !== currentModel);
 
@@ -334,7 +348,7 @@ export function useAnalysisAiState({
   onNavigateFocus,
 }: UseAnalysisAiStateParams): UseAnalysisAiStateResult {
   const [apiKey, setApiKey] = useState<string>('');
-  const [selectedModel, setSelectedModel] = useState<string>(INITIAL_AI_MODEL);
+  const [selectedModel, setSelectedModel] = useState<string>(INITIAL_MODEL_PREFERENCE);
   const [activeModel, setActiveModel] = useState<string>(INITIAL_AI_MODEL);
   const [aiProvider, setAiProvider] = useState<AiProvider>(INITIAL_AI_PROVIDER);
   const [isLoading, setIsLoading] = useState(false);
@@ -519,7 +533,10 @@ export function useAnalysisAiState({
   }, []);
 
   const handleAnalyze = async (specificPalace?: PalaceName) => {
-    await analyzeWithModel(activeModel, specificPalace);
+    // Ở chế độ auto, mỗi request đều đọc lại telemetry mới nhất để chọn model
+    // đang có chỉ số tốt nhất. Nếu người dùng khóa model, resolve giữ nguyên ID đó.
+    const modelName = resolveAiModelPreference(selectedModel, aiProvider);
+    await analyzeWithModel(modelName, specificPalace);
   };
 
   const analyzeWithModel = async (modelName: string, specificPalace?: PalaceName) => {
@@ -532,6 +549,9 @@ export function useAnalysisAiState({
       });
       return;
     }
+
+    setActiveModel(modelName);
+    setActiveModelHealth(AiTelemetryService.getSnapshot(modelName));
 
     const sourceThread = currentThread;
     const focusArea: AnalysisFocusArea = specificPalace ?? 'overall';
@@ -721,7 +741,10 @@ export function useAnalysisAiState({
       return;
     }
 
-    await sendMessageWithModel(question.trim(), activeModel);
+    await sendMessageWithModel(
+      question.trim(),
+      resolveAiModelPreference(selectedModel, aiProvider),
+    );
   };
 
   const sendMessageWithModel = async (userMessage: string, modelName: string) => {
@@ -778,6 +801,8 @@ export function useAnalysisAiState({
         chart,
       });
       AiTelemetryService.recordSuccess(modelName, Date.now() - startedAt);
+      setActiveModel(modelName);
+      setActiveModelHealth(AiTelemetryService.getSnapshot(modelName));
 
       const threadWithUserTurn = AnalysisThreadService.appendTurn(currentThread, 'user', userMessage);
       const threadWithReply = AnalysisThreadService.appendTurn(threadWithUserTurn, 'ai', aiResponse);
@@ -854,6 +879,7 @@ export function useAnalysisAiState({
   const loadingMessage = getLoadingMessage();
   const loadingHint = getLoadingHint();
 
+  const modelOptions = getAiModelOptions(aiProvider);
   const activeModelHealthText = formatHealthLabel(activeModelHealth);
   const activeModelLatencyText = activeModelHealth.averageLatencyMs
     ? `Độ trễ gần đây khoảng ${(activeModelHealth.averageLatencyMs / 1000).toFixed(1)} giây.`
@@ -863,6 +889,7 @@ export function useAnalysisAiState({
     apiKey,
     selectedModel,
     activeModel,
+    modelOptions,
     aiProvider,
     isHostedMode,
     isAiReady,
@@ -907,7 +934,10 @@ export function useAnalysisAiState({
     cancelActiveChatRequest,
     retryLastMessage: async () => {
       if (lastFailedUserMessageRef.current) {
-        await sendMessageWithModel(lastFailedUserMessageRef.current, activeModel);
+        await sendMessageWithModel(
+          lastFailedUserMessageRef.current,
+          resolveAiModelPreference(selectedModel, aiProvider),
+        );
       }
     },
     retryLastMessageWithSuggestedModel: async () => {
@@ -916,10 +946,11 @@ export function useAnalysisAiState({
       }
     },
     handleKeyReady: (key: string, model: string, provider: AiProvider = 'gemini') => {
+      const targetProvider = provider === 'hosted' ? 'gemini' : provider;
       setApiKey(key);
       setSelectedModel(model);
-      setActiveModel(model);
-      setAiProvider(provider === 'hosted' ? 'gemini' : provider);
+      setActiveModel(resolveAiModelPreference(model, targetProvider));
+      setAiProvider(targetProvider);
       setErrorState(null);
       setFallbackState(null);
       setIsShowingLastGoodResult(false);
@@ -931,7 +962,7 @@ export function useAnalysisAiState({
     handleLockKey: () => {
       cancelActiveAnalysis();
       setApiKey('');
-      setActiveModel(selectedModel);
+      setActiveModel(resolveAiModelPreference(selectedModel, aiProvider));
       syncThreadState(null);
       setCurrentChatSession(null);
       setQuestion('');
@@ -943,8 +974,8 @@ export function useAnalysisAiState({
       cancelActiveChatRequest();
       setApiKey('');
       setAiProvider('gemini');
-      setSelectedModel('gemini-3.1-pro-preview');
-      setActiveModel('gemini-3.1-pro-preview');
+      setSelectedModel(AUTO_MODEL_ID);
+      setActiveModel(getBestAiModel('gemini'));
       setCurrentChatSession(null);
       setErrorState(null);
       setFallbackState(null);
@@ -962,8 +993,8 @@ export function useAnalysisAiState({
       cancelActiveChatRequest();
       setApiKey('');
       setAiProvider('hosted');
-      setSelectedModel(HOSTED_GEMINI_MODEL);
-      setActiveModel(HOSTED_GEMINI_MODEL);
+      setSelectedModel(AUTO_MODEL_ID);
+      setActiveModel(getBestAiModel('hosted'));
       setCurrentChatSession(null);
       setErrorState(null);
       setFallbackState(null);
@@ -972,6 +1003,22 @@ export function useAnalysisAiState({
       setSuggestedRecoveryModel(null);
       setPendingChatMessage(null);
       setPendingChatStartedAt(null);
+    },
+    handleModelChange: (preference: string) => {
+      if (!preference) {
+        return;
+      }
+
+      cancelActiveAnalysis();
+      cancelActiveChatRequest();
+      setSelectedModel(preference);
+      setActiveModel(resolveAiModelPreference(preference, aiProvider));
+      setCurrentChatSession(null);
+      setErrorState(null);
+      setFallbackState(null);
+      setIsShowingLastGoodResult(false);
+      setLastFailureScope(null);
+      setSuggestedRecoveryModel(null);
     },
     handleDismissError: () => {
       setErrorState(null);
