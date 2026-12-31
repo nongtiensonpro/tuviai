@@ -358,6 +358,40 @@ describe('useAnalysisAiState', () => {
     expect(mockAnalyzeChartJSON).not.toHaveBeenCalled();
   });
 
+  it('lets the user select another hosted model without entering an API key', async () => {
+    mockHostedAnalyze.mockResolvedValue({
+      summary: 'hosted alternative',
+      palace_analysis: 'analysis',
+      key_points: ['a'],
+      karmic_interactions: ['b'],
+      referenced_palaces: ['Mệnh'],
+      sihua_triggers: 'c',
+      modern_advice: 'd',
+      follow_up_suggestions: ['e'],
+    });
+
+    await renderHarness();
+
+    expect(latestResult?.modelOptions.length).toBeGreaterThan(1);
+
+    await act(async () => {
+      latestResult?.handleModelChange('gemini-3.8-flash');
+      await flushPromises();
+    });
+
+    expect(latestResult?.selectedModel).toBe('gemini-3.8-flash');
+    expect(latestResult?.activeModel).toBe('gemini-3.8-flash');
+    expect(latestResult?.apiKey).toBe('');
+
+    await act(async () => {
+      await latestResult?.handleAnalyze();
+      await flushPromises();
+    });
+
+    expect(mockHostedAnalyze.mock.calls[0]?.[3]).toBe('gemini-3.8-flash');
+    expect(latestResult?.analysisResult?.summary).toBe('hosted alternative');
+  });
+
   it('offers BYOK after hosted quota is exhausted and can switch back to hosted mode', async () => {
     mockHostedAnalyze.mockRejectedValue({
       code: 'quota_exceeded',
@@ -400,7 +434,8 @@ describe('useAnalysisAiState', () => {
     expect(latestResult?.isHostedMode).toBe(true);
     expect(latestResult?.isAiReady).toBe(true);
     expect(latestResult?.errorState).toBeNull();
-    expect(latestResult?.activeModel).toBe('gemini-3.5-flash-lite');
+    // Model mặc định vừa bị lỗi quota nên auto ưu tiên model hosted kế tiếp.
+    expect(latestResult?.activeModel).toBe('gemini-helium');
   });
 
   it('treats App Check failures as hosted limits instead of invalid BYOK keys', async () => {

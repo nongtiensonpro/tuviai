@@ -41,6 +41,8 @@ Trong GitHub repo → **Settings → Secrets and variables → Actions → Varia
 
 Workflow `.github/workflows/deploy.yml` đã truyền các biến này vào lúc build. Không cần đưa Gemini API Key vào GitHub Secrets.
 
+Ngoài model mặc định, bộ chọn hosted trên giao diện hiện hỗ trợ `gemini-helium`, `gemini-4-hydrogen` và `gemini-3.8-flash`. Đây là các model general-use có structured output và không yêu cầu billing theo tài liệu Firebase AI Logic. Model từ `PUBLIC_FIREBASE_AI_MODEL` vẫn là lựa chọn baseline khi chưa có telemetry; sau đó chế độ **Tự động** xếp hạng theo tỉ lệ thành công và độ trễ trên thiết bị. Không đưa các model Pro yêu cầu Blaze vào danh mục miễn phí.
+
 ## 3.1. Replay protection & localhost
 
 - Project đang bật **App Check replay protection** cho Firebase AI Logic, nên code phải khởi tạo AI bằng `useLimitedUseAppCheckTokens: true` để mỗi request lấy một limited-use token mới. Nếu bỏ tùy chọn này, API trả `401 Firebase App Check token is invalid`.

@@ -116,14 +116,42 @@ const AGENTROUTER_MODELS: AiModelDefinition[] = [
   },
 ];
 
+function getHostedDefinitions(): AiModelDefinition[] {
+  const definitions: AiModelDefinition[] = [
+    {
+      id: HOSTED_GEMINI_MODEL,
+      name: 'Gemini hosted mặc định',
+      description: `Model mặc định do cấu hình chọn: ${HOSTED_GEMINI_MODEL}. Không cần API Key riêng.`,
+      baselinePriority: 100,
+    },
+    {
+      id: 'gemini-helium',
+      name: 'Gemini Helium',
+      description: 'Model stable mới, hỗ trợ structured output và không yêu cầu billing theo Firebase AI Logic.',
+      baselinePriority: 96,
+    },
+    {
+      id: 'gemini-4-hydrogen',
+      name: 'Gemini 4 Hydrogen',
+      description: 'Model stable hiệu suất cao, hỗ trợ structured output và không yêu cầu billing theo Firebase AI Logic.',
+      baselinePriority: 94,
+    },
+    {
+      id: 'gemini-3.8-flash',
+      name: 'Gemini 3.8 Flash',
+      description: 'Model stable cân bằng tốc độ/chất lượng, không yêu cầu billing theo Firebase AI Logic.',
+      baselinePriority: 92,
+    },
+  ];
+
+  return definitions.filter((definition, index, items) =>
+    items.findIndex(candidate => candidate.id === definition.id) === index,
+  );
+}
+
 function getDefinitions(provider: AiModelProvider): AiModelDefinition[] {
   if (provider === 'hosted') {
-    return [{
-      id: HOSTED_GEMINI_MODEL,
-      name: 'Gemini hosted miễn phí',
-      description: 'Model do Firebase AI Logic cung cấp, không cần API Key riêng.',
-      baselinePriority: 100,
-    }];
+    return getHostedDefinitions();
   }
 
   return provider === 'gemini' ? GEMINI_MODELS : AGENTROUTER_MODELS;

@@ -36,9 +36,18 @@ describe('AiModelCatalog', () => {
     expect(resolveAiModelPreference('gemini-2.5-flash', 'gemini')).toBe('gemini-2.5-flash');
   });
 
-  it('keeps hosted mode on the configured hosted model', () => {
-    expect(getAiModelOptions('hosted')).toHaveLength(1);
+  it('offers multiple free hosted models while keeping the configured model as baseline', () => {
+    const hostedIds = getAiModelOptions('hosted').map(option => option.id);
+
+    expect(hostedIds).toEqual(expect.arrayContaining([
+      'gemini-3.5-flash-lite',
+      'gemini-helium',
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+    ]));
+    expect(hostedIds).toHaveLength(4);
     expect(getBestAiModel('hosted')).toBe('gemini-3.5-flash-lite');
     expect(resolveAiModelPreference(undefined, 'hosted')).toBe('gemini-3.5-flash-lite');
+    expect(resolveAiModelPreference('gemini-4-hydrogen', 'hosted')).toBe('gemini-4-hydrogen');
   });
 });

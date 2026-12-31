@@ -316,7 +316,11 @@ function shouldTryFallbackModel(code: AiErrorCode): boolean {
 }
 
 function getFallbackModels(preferredModel: string, currentModel: string, provider: AiProvider): string[] {
-  const order = provider === 'gemini' ? FALLBACK_MODEL_ORDER : AGENTROUTER_FALLBACK_MODEL_ORDER;
+  const order = provider === 'hosted'
+    ? getAiModelOptions('hosted').map(option => option.id)
+    : provider === 'gemini'
+      ? FALLBACK_MODEL_ORDER
+      : AGENTROUTER_FALLBACK_MODEL_ORDER;
   const preferredCandidate = preferredModel === AUTO_MODEL_ID
     ? getBestAiModel(provider)
     : preferredModel;
@@ -693,7 +697,7 @@ export function useAnalysisAiState({
 
       const baseError = toUiErrorState(err, 'Lỗi khi gọi AI.');
       const nextError = aiProvider === 'hosted' ? toHostedUiError(baseError) : baseError;
-      const backupModel = aiProvider !== 'hosted' && shouldTryFallbackModel(nextError.code)
+      const backupModel = shouldTryFallbackModel(nextError.code)
         ? getFallbackModels(selectedModel, modelName, aiProvider)[0] ?? null
         : null;
       setSuggestedRecoveryModel(backupModel);
@@ -814,7 +818,7 @@ export function useAnalysisAiState({
     } catch (err: unknown) {
       const baseError = toUiErrorState(err, 'Lỗi khi gửi tin nhắn.');
       const nextError = aiProvider === 'hosted' ? toHostedUiError(baseError) : baseError;
-      const backupModel = aiProvider !== 'hosted' && shouldTryFallbackModel(nextError.code)
+      const backupModel = shouldTryFallbackModel(nextError.code)
         ? getFallbackModels(selectedModel, modelName, aiProvider)[0] ?? null
         : null;
       setSuggestedRecoveryModel(backupModel);
