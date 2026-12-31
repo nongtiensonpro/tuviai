@@ -10,26 +10,29 @@ import type { LeapMonthMode, SolarDate } from '../types/ZiweiTypes';
  * Tính số thứ tự ngày trong năm (1 - 366)
  */
 export function getDayOfYear(year: number, month: number, day: number): number {
-  const date = new Date(year, month - 1, day);
-  const start = new Date(year, 0, 0);
+  // Dùng UTC để không phụ thuộc múi giờ/DST của máy người dùng.
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const start = new Date(Date.UTC(year, 0, 0));
   const diff = date.getTime() - start.getTime();
   const oneDay = 1000 * 60 * 60 * 24;
-  return Math.floor(diff / oneDay);
+  return Math.round(diff / oneDay);
 }
 
 /**
  * Tính toán Equation of Time (EOT) bằng phút
- * Công thức xấp xỉ Spencer chất lượng cao
+ * Công thức NOAA (xấp xỉ sóng hài bậc 2, sai số cỡ vài chục giây so với thiên văn).
  * @param dayOfYear Ngày thứ bao nhiêu trong năm (1-366)
  */
 export function calculateEquationOfTime(dayOfYear: number): number {
-  // B ở đơn vị radian
-  const B = (360 / 365.24) * (dayOfYear - 81) * (Math.PI / 180);
-  
-  // EOT = 9.87 * sin(2B) - 7.53 * cos(B) - 1.5 * sin(B) (tính bằng phút)
-  const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
-  
-  return eot;
+  const gamma = (2 * Math.PI / 365) * (dayOfYear - 1);
+
+  return 229.18 * (
+    0.000075
+    + 0.001868 * Math.cos(gamma)
+    - 0.032077 * Math.sin(gamma)
+    - 0.014615 * Math.cos(2 * gamma)
+    - 0.040849 * Math.sin(2 * gamma)
+  );
 }
 
 export interface TrueSolarTimeResult {
@@ -168,8 +171,10 @@ export function calibrateSolarDate(params: {
 
   if (birthPlace === 'manual') {
     longitude = customLongitude ?? 105.0;
-    // Kinh độ từ vĩ tuyến 17 (Huế trở vào Nam) dùng để định danh vùng hành chính
-    isSouth = longitude >= 106.0; // Ước lượng thô cho miền Nam nếu tự nhập kinh độ
+    // Kinh độ không cho biết vĩ độ (miền Bắc/Nam), nên không thể suy ra
+    // múi giờ lịch sử 1947–1975 một cách chắc chắn. Dùng chuẩn UTC+7;
+    // muốn áp dụng lịch sử vùng miền chính xác, người dùng nên chọn tỉnh/thành.
+    isSouth = false;
     displayName = `Tự nhập (${longitude.toFixed(4)}°E)`;
   } else if (birthPlace !== 'none') {
     const city = VIETNAM_CITIES.find(c => c.name === birthPlace);

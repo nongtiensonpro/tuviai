@@ -144,6 +144,37 @@ describe('Bất biến cung Mượn (VCD)', () => {
       }
     }
   });
+
+  it('sao mượn giữ đúng nhãn Tứ Hóa của chính tinh đối cung', () => {
+    let checked = 0;
+    for (const c of charts) {
+      for (const p of c.palaces) {
+        if (p.mainStars.length > 0) continue;
+        const opposite = c.palaces[mod12(p.chiIndex + 6)]!;
+        for (const borrowed of p.borrowedStars) {
+          const source = opposite.mainStars.find(star => star.name === borrowed.name);
+          expect(borrowed.sihua).toBe(source?.sihua);
+          if (borrowed.sihua) checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+});
+
+// ============================================================
+// 5b. BẤT BIẾN SAO PHỤ THEO TÂN BIÊN / CHUẨN ĐỐI CHIẾU
+// ============================================================
+describe('Bất biến sao phụ', () => {
+  it('Thiên Hư luôn đồng cung Tuế Phá; Nguyệt Hình/Nguyệt Yếm không thuộc lá số Tử Vi', () => {
+    for (const c of charts) {
+      const thienHu = c.palaces.find(p => p.auxStars.some(s => s.name === 'Thiên Hư'));
+      const tuePha = c.palaces.find(p => p.auxStars.some(s => s.name === 'Tuế Phá'));
+      expect(thienHu?.chiIndex).toBe(tuePha?.chiIndex);
+      expect(c.palaces.some(p => p.auxStars.some(s => s.name === 'Nguyệt Hình'))).toBe(false);
+      expect(c.palaces.some(p => p.auxStars.some(s => s.name === 'Nguyệt Yếm'))).toBe(false);
+    }
+  });
 });
 
 // ============================================================

@@ -24,36 +24,33 @@ describe('MinorStarGroups - Milestone 4 Refactoring Verification', () => {
   
   describe('1. Nhóm Sao An Theo Thiên Can Năm Sinh (placeStarByCan)', () => {
     it('an chính xác cho Can Giáp (index 0)', () => {
-      // Giáp -> Quan: Mùi(7), Phúc: Dậu(9), Lưu Hà: Dậu(9), Trù: Tỵ(5), Văn Tinh: Tỵ(5), Thiên Khố: Tỵ(5)
+      // Giáp -> Quan: Mùi(7), Phúc: Dậu(9), Lưu Hà: Dậu(9), Trù: Tỵ(5), Văn Tinh: Tỵ(5)
       const palaces = buildTestPalaces(0, 0, 1, 1, 0, 'Nam');
       expect(palaces[7]?.auxStars.some(s => s.name === 'Thiên Quan')).toBe(true);
       expect(palaces[9]?.auxStars.some(s => s.name === 'Thiên Phúc')).toBe(true);
       expect(palaces[9]?.auxStars.some(s => s.name === 'Lưu Hà')).toBe(true);
       expect(palaces[5]?.auxStars.some(s => s.name === 'Thiên Trù')).toBe(true);
       expect(palaces[5]?.auxStars.some(s => s.name === 'Lưu Niên Văn Tinh')).toBe(true);
-      expect(palaces[5]?.auxStars.some(s => s.name === 'Thiên Khố')).toBe(true);
     });
 
     it('an chính xác cho Can Ất (index 1)', () => {
-      // Ất -> Quan: Thìn(4), Phúc: Thân(8), Lưu Hà: Tuất(10), Trù: Ngọ(6), Văn Tinh: Ngọ(6), Thiên Khố: Ngọ(6)
+      // Ất -> Quan: Thìn(4), Phúc: Thân(8), Lưu Hà: Tuất(10), Trù: Ngọ(6), Văn Tinh: Ngọ(6)
       const palaces = buildTestPalaces(1, 0, 1, 1, 0, 'Nam');
       expect(palaces[4]?.auxStars.some(s => s.name === 'Thiên Quan')).toBe(true);
       expect(palaces[8]?.auxStars.some(s => s.name === 'Thiên Phúc')).toBe(true);
       expect(palaces[10]?.auxStars.some(s => s.name === 'Lưu Hà')).toBe(true);
       expect(palaces[6]?.auxStars.some(s => s.name === 'Thiên Trù')).toBe(true);
       expect(palaces[6]?.auxStars.some(s => s.name === 'Lưu Niên Văn Tinh')).toBe(true);
-      expect(palaces[6]?.auxStars.some(s => s.name === 'Thiên Khố')).toBe(true);
     });
 
     it('an chính xác cho Can Bính (index 2)', () => {
-      // Bính -> Quan: Tỵ(5), Phúc: Tý(0), Lưu Hà: Mùi(7), Trù: Tý(0), Văn Tinh: Thân(8), Thiên Khố: Mùi(7)
+      // Bính -> Quan: Tỵ(5), Phúc: Tý(0), Lưu Hà: Mùi(7), Trù: Tý(0), Văn Tinh: Thân(8)
       const palaces = buildTestPalaces(2, 0, 1, 1, 0, 'Nam');
       expect(palaces[5]?.auxStars.some(s => s.name === 'Thiên Quan')).toBe(true);
       expect(palaces[0]?.auxStars.some(s => s.name === 'Thiên Phúc')).toBe(true);
       expect(palaces[7]?.auxStars.some(s => s.name === 'Lưu Hà')).toBe(true);
       expect(palaces[0]?.auxStars.some(s => s.name === 'Thiên Trù')).toBe(true);
       expect(palaces[8]?.auxStars.some(s => s.name === 'Lưu Niên Văn Tinh')).toBe(true);
-      expect(palaces[7]?.auxStars.some(s => s.name === 'Thiên Khố')).toBe(true);
     });
   });
 
@@ -83,7 +80,9 @@ describe('MinorStarGroups - Milestone 4 Refactoring Verification', () => {
 
   describe('3. Nhóm Sao An Theo Tháng Sinh (placeStarByMonth)', () => {
     it('an chính xác cho tháng 1', () => {
-      // T1 -> Hình: Dậu(9), Diêu/Y: Sửu(1), Giải: Thân(8), Địa Giải: Mùi(7), Nguyệt Giải: Thân(8), Âm Sát: Dần(2), Thiên Nguyệt: Tuất(10), Nguyệt Yếm: Tuất(10), Nguyệt Hình: Tỵ(5)
+      // T1 -> Hình: Dậu(9), Diêu/Y: Sửu(1), Giải: Thân(8), Địa Giải: Mùi(7),
+      // Nguyệt Giải: Thân(8), Âm Sát: Dần(2), Thiên Nguyệt: Tuất(10),
+      // Thiên Khố: Dần(2), Thiên Vu: Tỵ(5)
       const palaces = buildTestPalaces(0, 0, 1, 1, 0, 'Nam');
       expect(palaces[9]?.auxStars.some(s => s.name === 'Thiên Hình')).toBe(true);
       expect(palaces[1]?.auxStars.some(s => s.name === 'Thiên Diêu')).toBe(true);
@@ -93,23 +92,25 @@ describe('MinorStarGroups - Milestone 4 Refactoring Verification', () => {
       expect(palaces[8]?.auxStars.some(s => s.name === 'Nguyệt Giải')).toBe(true);
       expect(palaces[2]?.auxStars.some(s => s.name === 'Âm Sát')).toBe(true);
       expect(palaces[10]?.auxStars.some(s => s.name === 'Thiên Nguyệt')).toBe(true);
-      expect(palaces[10]?.auxStars.some(s => s.name === 'Nguyệt Yếm')).toBe(true);
-      expect(palaces[5]?.auxStars.some(s => s.name === 'Nguyệt Hình')).toBe(true);
+      expect(palaces[2]?.auxStars.some(s => s.name === 'Thiên Khố')).toBe(true);
+      expect(palaces[5]?.auxStars.some(s => s.name === 'Thiên Vu')).toBe(true);
     });
 
     it('an chính xác cho tháng 5', () => {
-      // T5 -> Hình: Sửu(1), Diêu/Y: Tỵ(5), Giải: Tý(0), Địa Giải: Hợi(11), Nguyệt Giải: Tuất(10), Âm Sát: Ngọ(6), Thiên Nguyệt: Mùi(7), Nguyệt Yếm: Ngọ(6), Nguyệt Hình: Tỵ(5)
+      // T5 -> Hình: Sửu(1), Diêu/Y: Tỵ(5), Giải: Tý(0), Địa Giải: Hợi(11),
+      // Nguyệt Giải: Tý(0), Âm Sát: Ngọ(6), Thiên Nguyệt: Mùi(7),
+      // Thiên Khố: Tuất(10), Thiên Vu: Tỵ(5)
       const palaces = buildTestPalaces(0, 0, 5, 1, 0, 'Nam');
       expect(palaces[1]?.auxStars.some(s => s.name === 'Thiên Hình')).toBe(true);
       expect(palaces[5]?.auxStars.some(s => s.name === 'Thiên Diêu')).toBe(true);
       expect(palaces[5]?.auxStars.some(s => s.name === 'Thiên Y')).toBe(true);
       expect(palaces[0]?.auxStars.some(s => s.name === 'Thiên Giải')).toBe(true);
       expect(palaces[11]?.auxStars.some(s => s.name === 'Địa Giải')).toBe(true);
-      expect(palaces[10]?.auxStars.some(s => s.name === 'Nguyệt Giải')).toBe(true);
+      expect(palaces[0]?.auxStars.some(s => s.name === 'Nguyệt Giải')).toBe(true);
       expect(palaces[6]?.auxStars.some(s => s.name === 'Âm Sát')).toBe(true);
       expect(palaces[7]?.auxStars.some(s => s.name === 'Thiên Nguyệt')).toBe(true);
-      expect(palaces[6]?.auxStars.some(s => s.name === 'Nguyệt Yếm')).toBe(true);
-      expect(palaces[5]?.auxStars.some(s => s.name === 'Nguyệt Hình')).toBe(true);
+      expect(palaces[10]?.auxStars.some(s => s.name === 'Thiên Khố')).toBe(true);
+      expect(palaces[5]?.auxStars.some(s => s.name === 'Thiên Vu')).toBe(true);
     });
   });
 

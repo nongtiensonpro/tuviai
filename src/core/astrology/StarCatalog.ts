@@ -68,24 +68,25 @@ const YEAR_BRANCH_STARS = defineStars([
   'Hoa Cái', 'Phá Toái', 'Thiên Khốc', 'Thiên Hư', 'Long Trì',
   'Phượng Các', 'Giải Thần', 'Thiên Quan', 'Thiên Phúc', 'Lưu Hà',
   'Thiên Trù', 'Thiên Mã', 'Thiên Đức', 'Nguyệt Đức', 'Quốc Ấn',
-  'Đường Phù', 'Đẩu Quân', 'Thiên Vu', 'Thiên Tài',
+  'Đường Phù', 'Đẩu Quân', 'Thiên Tài',
   'Thiên Thọ',
 ], 'year-branch', 'cat');
 
 const NEW_YEAR_BRANCH_CAT_STARS = defineStars([
-  'Tướng Tinh', 'Phan An', 'Lưu Niên Văn Tinh', 'Thiên Khố',
+  'Tướng Tinh', 'Phan An', 'Lưu Niên Văn Tinh',
 ], 'year-branch', 'cat');
 
 const NEW_YEAR_BRANCH_SHA_STARS = defineStars([
   'Tức Thần', 'Tai Sát', 'Thiên Sát', 'Chỉ Bối', 'Nguyệt Sát', 'Vong Thần',
 ], 'year-branch', 'sha');
 
+// Các sao an theo tháng sinh (gồm Thiên Vu, Thiên Khố — không phải theo năm/Can)
 const NEW_MONTH_CAT_STARS = defineStars([
-  'Nguyệt Giải',
+  'Nguyệt Giải', 'Thiên Vu', 'Thiên Khố',
 ], 'month-day-hour', 'cat');
 
 const NEW_MONTH_SHA_STARS = defineStars([
-  'Âm Sát', 'Thiên Nguyệt', 'Nguyệt Yếm', 'Nguyệt Hình',
+  'Âm Sát', 'Thiên Nguyệt',
 ], 'month-day-hour', 'sha');
 
 // Ngũ hành sao lưu niên kế thừa từ sao gốc (Lưu Kình Dương = Kình Dương = Kim...).
@@ -140,8 +141,9 @@ export const STAR_CATALOG: readonly StarDefinition[] = [
   ...MARKER_STARS,
 ];
 
-// 120 sao bản mệnh riêng biệt; Thiên Riêu là alias của Thiên Diêu, không tính hai lần.
-export const NATAL_STAR_TARGET = 120;
+// 118 sao bản mệnh riêng biệt; Thiên Riêu là alias của Thiên Diêu, không tính hai lần.
+// Nguyệt Hình/Nguyệt Yếm là sao lịch vạn niên (sao ngày), không thuộc hệ sao Tử Vi.
+export const NATAL_STAR_TARGET = 118;
 
 export function normalizeStarNameForCatalog(starName: string): string {
   return starName.trim();

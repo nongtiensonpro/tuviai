@@ -16,7 +16,13 @@ describe('SolarTimeCalculator & Astronomical Calibration', () => {
   });
 
   describe('calculateEquationOfTime (EOT)', () => {
-    it('tính gần đúng chỉ số EOT theo công thức Spencer cho ngày 3 tháng 11', () => {
+    it('tính đúng ngày trong năm cho năm thường và năm nhuận', () => {
+      expect(getDayOfYear(2023, 7, 1)).toBe(182);
+      expect(getDayOfYear(2024, 7, 1)).toBe(183);
+      expect(getDayOfYear(2024, 12, 31)).toBe(366);
+    });
+
+    it('tính gần đúng chỉ số EOT theo công thức NOAA cho ngày 3 tháng 11', () => {
       const dayOfYear = getDayOfYear(1995, 11, 3); // 307
       const eot = calculateEquationOfTime(dayOfYear);
       // EOT vào đầu tháng 11 thường đạt cực đại dương khoảng +16.4 phút
@@ -63,6 +69,25 @@ describe('SolarTimeCalculator & Astronomical Calibration', () => {
       expect(result.dayShift).toBe(0);
     });
 
+    it('EOT theo NOAA khớp giá trị thiên văn ngày 7 tháng 9 (dayOfYear 250)', () => {
+      expect(calculateEquationOfTime(250)).toBeCloseTo(1.69348, 4);
+    });
+
+    it('tự nhập kinh độ không suy đoán sai múi giờ lịch sử miền Nam', () => {
+      const manual = calibrateSolarDate({
+        year: 1968,
+        month: 4,
+        day: 15,
+        hourMode: 'exact',
+        exactHour: 0,
+        exactMinute: 30,
+        birthPlace: 'manual',
+        customLongitude: 106.6602,
+      });
+      expect(manual.timezoneUsed).toBe(7);
+      expect(manual.isHistoricalTimezoneApplied).toBe(false);
+    });
+
     it('Case 27/09/1998 09:10 tại Cao Bằng: cộng hiệu chỉnh một lần thành 09:24, vẫn giờ Tỵ', () => {
       const calibrated = calibrateSolarDate({
         year: 1998,
@@ -75,8 +100,8 @@ describe('SolarTimeCalculator & Astronomical Calibration', () => {
       });
 
       expect(calibrated.longitudeOffset).toBeCloseTo(5.0524, 4);
-      expect(calibrated.eot).toBeCloseTo(9.79818968947913, 8);
-      expect(calibrated.totalOffset).toBeCloseTo(14.850589689479108, 8);
+      expect(calibrated.eot).toBeCloseTo(9.089681721994515, 8);
+      expect(calibrated.totalOffset).toBeCloseTo(14.142081721994492, 8);
       expect(calibrated.trueSolarHour).toBe(9);
       expect(calibrated.trueSolarMinute).toBe(24);
       expect(calibrated.hour).toBe(9);

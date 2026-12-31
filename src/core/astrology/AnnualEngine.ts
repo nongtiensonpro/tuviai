@@ -3,8 +3,7 @@
  * Source: .agents/skills/ziwei-algorithm/SKILL.md §9 & Phase 4
  */
 
-import type { ZiweiChart, AnnualPalace, AnnualChart, Star, TenCan, TwoelveChi, SihuaTrigger } from '../types/ZiweiTypes';
-import { TEN_CAN, TWELVE_CHI } from '../types/ZiweiTypes';
+import type { ZiweiChart, AnnualPalace, AnnualChart, Star, SihuaTrigger } from '../types/ZiweiTypes';
 import { getYearCanChi } from '../calendar/LunarConverter';
 import { getStarNguHanh } from './NguHanhEngine';
 import { mod12 } from './StarConstants';

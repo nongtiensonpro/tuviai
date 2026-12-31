@@ -62,8 +62,7 @@ const AUX_STARS_NGU_HANH: Record<string, NguHanh> = {
   'Tướng Tinh': 'Mộc', 'Phan An': 'Mộc', 'Tức Thần': 'Thổ', 'Tai Sát': 'Hỏa',
   'Thiên Sát': 'Hỏa', 'Chỉ Bối': 'Thủy', 'Nguyệt Sát': 'Hỏa', 'Vong Thần': 'Thủy',
   'Lưu Niên Văn Tinh': 'Hỏa', 'Thiên Khố': 'Thổ',
-  'Nguyệt Giải': 'Hỏa', 'Âm Sát': 'Thủy', 'Thiên Nguyệt': 'Thủy', 'Nguyệt Yếm': 'Hỏa',
-  'Nguyệt Hình': 'Hỏa',
+  'Nguyệt Giải': 'Hỏa', 'Âm Sát': 'Thủy', 'Thiên Nguyệt': 'Thủy',
 
   // --- Tuần Triệt ---
   'Tuần Không': 'Hỏa', 'Triệt Không': 'Kim', 'Triệt': 'Kim', 'Tuần': 'Hỏa',

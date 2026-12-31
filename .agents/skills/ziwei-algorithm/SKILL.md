@@ -497,6 +497,10 @@ Mộ → Tuyệt → Thai → Dưỡng
 | Thiên Diêu / Thiên Y | T1 ở Sửu(1), đếm thuận |
 | Thiên Giải | T1 ở Thân(8), đếm thuận |
 | Địa Giải | T1 ở Mùi(7), đếm thuận |
+| Nguyệt Giải | Cặp tháng: 1-2 Thân(8), 3-4 Tuất(10), 5-6 Tý(0), 7-8 Dần(2), 9-10 Thìn(4), 11-12 Ngọ(6) |
+| Thiên Khố | Tháng 1 tại Dần(2), đếm nghịch: `mod12(3 - month)` |
+| Thiên Nguyệt | 1 Tuất, 2 Tỵ, 3 Thìn, 4 Dần, 5 Mùi, 6 Mão, 7 Hợi, 8 Mùi, 9 Dần, 10 Ngọ, 11 Tuất, 12 Dần |
+| Thiên Vu | Tháng 1/5/9 Tỵ(5), 2/6/10 Thân(8), 3/7/11 Dần(2), 4/8/12 Hợi(11) |
 | Hồng Loan | Mão(3) nghịch Chi năm |
 | Thiên Hỷ | Đối cung Hồng Loan |
 | Thiên Mã | Thân Tý Thìn→Dần; Tỵ Dậu Sửu→Thân; Hợi Mão Mùi→Tỵ; Dần Ngọ Tuất→Hợi |
@@ -662,11 +666,14 @@ const dauQuanIdx = (yearChiIdx - month + 1 + hourChiIdx + 24) % 12;
 
 ---
 
-## 22. Tạp Diệu Bổ Sung (Thiên Vu, Thiên Riêu)
+## 22. Tạp Diệu Bổ Sung (Thiên Vu, Thiên Khố, Thiên Riêu)
 
-- **Thiên Vu**: Sao chủ về tâm linh, tín ngưỡng, di sản thừa kế.
-  - **Công thức**: Khởi tại Thân (8) cho năm Tý, đếm thuận theo Địa Chi năm.
-  - **TypeScript**: `const thienVuIdx = (8 + yearChiIdx) % 12;`
+- **Thiên Vu**: Sao chủ về tâm linh, tín ngưỡng, di sản thừa kế; **an theo tháng sinh**, không theo Địa Chi năm.
+  - **Công thức**: tháng 1/5/9 Tỵ(5), 2/6/10 Thân(8), 3/7/11 Dần(2), 4/8/12 Hợi(11).
+  - **TypeScript**: `const thienVuIdx = [5, 8, 2, 11][(month - 1) % 4];`
+- **Thiên Khố**: Sao chủ tiền bạc, kho tàng; **an theo tháng sinh**, không theo Thiên Can.
+  - **Công thức**: khởi Dần(2) là tháng 1, đếm nghịch.
+  - **TypeScript**: `const thienKhoIdx = mod12(3 - month);`
 - **Thiên Diêu (alias: Thiên Riêu)**: Cùng một sao chủ về đào hoa, phong lưu, quyến rũ; không được an thành hai phụ tinh riêng.
   - **Công thức**: Khởi tại Sửu (1) đếm thuận theo tháng sinh.
   - **TypeScript**: `const thienDieuIdx = (1 + month - 1) % 12;`

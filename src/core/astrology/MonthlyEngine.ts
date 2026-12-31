@@ -5,6 +5,10 @@ import { mod12 } from './StarConstants';
 /**
  * Lập lá số hạn tháng (Nguyệt Hạn) dựa trên sao Đẩu Quân (Lưu Đẩu Quân) làm điểm khởi đầu.
  *
+ * Trường phái: theo Toàn Thư, lấy cung Lưu Thái Tuế (chi năm xem) làm tháng Giêng,
+ * đếm nghịch đến tháng sinh rồi thuận đến giờ sinh. Tân Biên có cách khởi từ cung
+ * tiểu hạn; đây là lựa chọn trường phái cần ghi rõ khi đối chiếu.
+ *
  * @param chart - Bản gốc Mệnh bàn của đương số
  * @param targetYear - Năm xem hạn
  * @param targetMonth - Tháng xem hạn (1-12 âm lịch)

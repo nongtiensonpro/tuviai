@@ -191,6 +191,20 @@ describe('MinorStarEngine', () => {
     expect(allAuxStars.filter(star => star.name === 'Thiên Riêu')).toHaveLength(0);
   });
 
+  it('khóa các sao an theo tháng của case 27/09/1998 (âm lịch tháng 8)', () => {
+    const chart = buildZiweiChart({ day: 27, month: 9, year: 1998, hour: 9 }, 'male');
+    const allAuxStars = chart.palaces.flatMap(palace => palace.auxStars);
+    const hasStarAt = (chi: string, name: string) =>
+      chart.palaces.find(palace => palace.chi === chi)?.auxStars.some(star => star.name === name);
+
+    expect(hasStarAt('Dần', 'Nguyệt Giải')).toBe(true);
+    expect(hasStarAt('Mùi', 'Thiên Nguyệt')).toBe(true);
+    expect(hasStarAt('Mùi', 'Thiên Khố')).toBe(true);
+    expect(hasStarAt('Hợi', 'Thiên Vu')).toBe(true);
+    expect(allAuxStars.some(star => star.name === 'Nguyệt Hình')).toBe(false);
+    expect(allAuxStars.some(star => star.name === 'Nguyệt Yếm')).toBe(false);
+  });
+
   it('khóa nhóm sao theo năm của case 27/09/1998', () => {
     const chart = buildZiweiChart({ day: 27, month: 9, year: 1998, hour: 9 }, 'male');
 

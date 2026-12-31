@@ -63,11 +63,12 @@ export function solarToLunar(solar: SolarDate): LunarDate {
   // Giờ Tý sớm bắt đầu từ 23:00 đến 23:59
   // Mặc định earlyZiMode là 'next_day' nếu không được truyền vào
   if (solar.hour === 23 && solar.earlyZiMode !== 'same_day') {
-    const jsDate = new Date(solar.year, solar.month - 1, solar.day);
-    jsDate.setDate(jsDate.getDate() + 1);
-    adjustedSolar.day = jsDate.getDate();
-    adjustedSolar.month = jsDate.getMonth() + 1;
-    adjustedSolar.year = jsDate.getFullYear();
+    // Dùng UTC để cộng ngày không phụ thuộc DST/múi giờ của máy người dùng.
+    const jsDate = new Date(Date.UTC(solar.year, solar.month - 1, solar.day));
+    jsDate.setUTCDate(jsDate.getUTCDate() + 1);
+    adjustedSolar.day = jsDate.getUTCDate();
+    adjustedSolar.month = jsDate.getUTCMonth() + 1;
+    adjustedSolar.year = jsDate.getUTCFullYear();
     isEarlyZiAdjusted = true;
   }
 

@@ -6,6 +6,7 @@ import {
   getNapAmInfo,
 } from '../src/core/astrology/AdvancedCalculator';
 import { buildZiweiChart } from '../src/core/astrology/ChartBuilder';
+import { calcNguHanhCuc } from '../src/core/astrology/PalaceCalculator';
 import { getYearCanChi } from '../src/core/calendar/LunarConverter';
 
 describe('AdvancedCalculator', () => {
@@ -34,6 +35,18 @@ describe('AdvancedCalculator', () => {
       }
 
       expect(napAmNames.size).toBe(30);
+    });
+  });
+
+  describe('calcNguHanhCuc', () => {
+    it('khớp ngũ hành Nạp Âm cho đủ 60 hoa giáp', () => {
+      const cucByNguHanh: Record<string, number> = { Thủy: 2, Mộc: 3, Kim: 4, Thổ: 5, Hỏa: 6 };
+
+      for (let year = 1924; year < 1984; year += 1) {
+        const canChi = getYearCanChi(year);
+        const napAm = getNapAmInfo(canChi.can, canChi.chi);
+        expect(calcNguHanhCuc(canChi.can, canChi.chi)).toBe(cucByNguHanh[napAm.nguHanh]);
+      }
     });
   });
 

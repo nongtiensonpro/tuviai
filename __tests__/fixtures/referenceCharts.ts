@@ -45,7 +45,7 @@ export const REFERENCE_CHART_FIXTURES: ReferenceChartFixture[] = [
           daiHan: 105,
           trangSinh: 'Lâm Quan',
           mainStars: ['Thái Dương'],
-          auxStarsIncludes: ['Hỏa Tinh', 'Thiên Diêu', 'Thiên Y', 'Kiếp Sát'],
+          auxStarsIncludes: ['Hỏa Tinh', 'Thiên Diêu', 'Thiên Y', 'Kiếp Sát', 'Thiên Vu'],
         },
         { palaceName: 'Điền Trạch', chi: 'Ngọ', daiHan: 95, trangSinh: 'Quan Đới', hasTrietKhong: true },
         {
@@ -80,12 +80,6 @@ export const REFERENCE_CHART_FIXTURES: ReferenceChartFixture[] = [
           chi: 'Mão',
           daiHan: 5,
           auxStarsIncludes: ['Đẩu Quân'],
-        },
-        {
-          palaceName: 'Tử Tức',
-          chi: 'Tý',
-          daiHan: 35,
-          auxStarsIncludes: ['Thiên Vu'],
         },
       ],
     },

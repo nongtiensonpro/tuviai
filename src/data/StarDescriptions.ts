@@ -140,8 +140,6 @@ export const STAR_DESC: Record<string, string> = {
   'Thiên Khố': 'Sao cát tinh chủ về kho tiền tài tích trữ, điền trạch vững chắc và tài lộc dư dật bền lâu.',
   'Nguyệt Giải': 'Phúc tinh giải ách cứu nạn theo tháng, giúp làm nhẹ hung tính, tiêu trừ tai họa và mang lại sự an lành.',
   'Thiên Nguyệt': 'Sao hung tinh chủ về bệnh tật âm ỷ, sức khỏe suy giảm nhẹ hoặc những lo lắng triền miên về mặt tinh thần.',
-  'Nguyệt Yếm': 'Sao hung tinh chủ về áp lực tinh thần, cản trở tâm lý, sự bất hòa hoặc mâu thuẫn trong các mối quan hệ.',
-  'Nguyệt Hình': 'Sao hung tinh chủ về hình phạt, tổn thương ngoài da, tranh chấp hoặc cản trở đột ngột trong công việc.',
 
   // VÒNG TRÀNG SINH
   'Trường Sinh': 'Khởi nguồn vạn vật. Sức sống mãnh liệt, khỏe mạnh thọ trường, sự nghiệp thăng tiến dài lâu.',

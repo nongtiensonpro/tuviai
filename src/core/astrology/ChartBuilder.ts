@@ -125,11 +125,12 @@ export function buildZiweiChart(solar: SolarDate, gender: 'male' | 'female'): Zi
     nguHanhCuc
   );
 
-  // Step 12.6: Mượn chính tinh cho các cung Vô Chính Diệu
-  palaces = applyBorrowedStars(palaces);
-
   // Step 13: Tứ Hóa
   palaces = applySihua(palaces, namCanChi.can);
+
+  // Step 13.5: Mượn chính tinh cho các cung Vô Chính Diệu SAU Tứ Hóa
+  // để sao mượn giữ đúng nhãn Hóa của chính tinh ở đối cung.
+  palaces = applyBorrowedStars(palaces);
 
   return {
     solarDate: solar,

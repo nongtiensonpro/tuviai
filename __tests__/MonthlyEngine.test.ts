@@ -21,8 +21,8 @@ describe('MonthlyEngine - Phase 3', () => {
     const chart = buildZiweiChart(maleSolarDate, 'male');
     
     // For target year 2026 (Bính Ngọ -> luuThaiTueIdx = 6)
-    // birthMonth = 9, birthHour = 5 (Tỵ)
-    // Month 1 (Lưu Đẩu Quân) = (6 - 9 + 1 + 5 + 24) % 12 = 4 (Thìn)
+    // Sinh 27/9/1998 dương = 7/8 âm => birthMonth = 8, birthHour = 5 (giờ Tỵ)
+    // Month 1 (Lưu Đẩu Quân) = (6 - 8 + 1 + 5 + 48) % 12 = 4 (Thìn)
     
     // Month 1: Thìn (4)
     const monthly1 = buildMonthlyChart(chart, 2026, 1);

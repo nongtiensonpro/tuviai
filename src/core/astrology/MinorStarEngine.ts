@@ -70,14 +70,15 @@ function placeVongStars(
   starNames: string[],
   isThuan: boolean,
   category: Star['category'] = 'fixed',
-  offsets?: number[]
+  offsets?: number[],
+  categories?: Star['category'][]
 ): void {
   for (let i = 0; i < starNames.length; i++) {
     const starName = starNames[i];
     if (!starName) continue;
     const offset = offsets ? offsets[i]! : i;
     const idx = isThuan ? (startIdx + offset) : (startIdx - offset + 12);
-    placeStar(palaces, starName, idx, category);
+    placeStar(palaces, starName, idx, categories?.[i] ?? category);
   }
 }
 
@@ -225,16 +226,17 @@ function placeTapDieu(
   placeStarByMonth(palaces, 'Thiên Y', month, m => (1 + m - 1) % 12, 'cat');
   placeStarByMonth(palaces, 'Thiên Giải', month, m => (8 + m - 1) % 12, 'cat');
   placeStarByMonth(palaces, 'Địa Giải', month, m => (7 + m - 1) % 12, 'cat');
-  placeStarByMonth(palaces, 'Nguyệt Giải', month, m => (8 + Math.floor((m - 1) / 2)) % 12, 'cat');
+  // Nguyệt Giải: 1-2 Thân(8), 3-4 Tuất(10), 5-6 Tý(0), 7-8 Dần(2), 9-10 Thìn(4), 11-12 Ngọ(6)
+  placeStarByMonth(palaces, 'Nguyệt Giải', month, m => mod12(8 + 2 * Math.floor((m - 1) / 2)), 'cat');
   placeStarByMonth(palaces, 'Âm Sát', month, m => (2 - ((m - 1) % 6) * 2 + 12) % 12, 'sha');
+  // Thiên Nguyệt: Tuất, Tỵ, Thìn, Dần, Mùi, Mão, Hợi, Mùi, Dần, Ngọ, Tuất, Dần
   placeStarByMonth(palaces, 'Thiên Nguyệt', month, {
-    1: 10, 2: 5, 3: 4, 4: 2, 5: 7, 6: 3, 7: 11, 8: 7, 9: 5, 10: 6, 11: 0, 12: 2
+    1: 10, 2: 5, 3: 4, 4: 2, 5: 7, 6: 3, 7: 11, 8: 7, 9: 2, 10: 6, 11: 10, 12: 2
   }, 'sha');
-  placeStarByMonth(palaces, 'Nguyệt Yếm', month, m => (10 - (m - 1) + 12) % 12, 'sha');
-  placeStarByMonth(palaces, 'Nguyệt Hình', month, m => {
-    const map = [5, 2, 8, 11];
-    return map[(m - 1) % 4]!;
-  }, 'sha');
+  // Thiên Khố: tháng 1 tại Dần(2), đếm nghịch theo tháng sinh
+  placeStarByMonth(palaces, 'Thiên Khố', month, m => mod12(3 - m), 'cat');
+  // Thiên Vu: tháng 1/5/9 Tỵ(5), 2/6/10 Thân(8), 3/7/11 Dần(2), 4/8/12 Hợi(11)
+  placeStarByMonth(palaces, 'Thiên Vu', month, m => [5, 8, 2, 11][(m - 1) % 4]!, 'cat');
 
   // === 3.2. An theo Ngày sinh ===
   const taPhuIdx = (4 + month - 1) % 12;
@@ -272,7 +274,6 @@ function placeTapDieu(
   placeStarByChi(palaces, 'Thiên Mã', yearChiIdx, THIEN_MA_BY_YEAR_CHI, 'cat');
   placeStarByChi(palaces, 'Thiên Đức', yearChiIdx, chi => (9 + chi) % 12, 'cat');
   placeStarByChi(palaces, 'Nguyệt Đức', yearChiIdx, chi => (5 + chi) % 12, 'cat');
-  placeStarByChi(palaces, 'Thiên Vu', yearChiIdx, chi => (8 + chi) % 12, 'sha');
 
   // Đẩu Quân (Nguyệt Tướng): khởi Thái Tuế nghịch tháng sinh thuận giờ sinh
   placeStarByChi(palaces, 'Đẩu Quân', yearChiIdx, chi => mod12(chi - month + 1 + hourChiIdx), 'sha');
@@ -289,7 +290,6 @@ function placeTapDieu(
   placeStarByCan(palaces, 'Lưu Hà', yearCanIdx, [9, 10, 7, 4, 5, 6, 8, 3, 11, 2], 'sha');
   placeStarByCan(palaces, 'Thiên Trù', yearCanIdx, [5, 6, 0, 5, 6, 8, 2, 6, 9, 10], 'cat');
   placeStarByCan(palaces, 'Lưu Niên Văn Tinh', yearCanIdx, [5, 6, 8, 9, 8, 9, 11, 0, 2, 3], 'cat');
-  placeStarByCan(palaces, 'Thiên Khố', yearCanIdx, [5, 6, 7, 8, 5, 6, 11, 0, 2, 3], 'cat');
 
   // === 3.6. An Vòng Tướng Tinh (8 sao mới, bỏ qua 4 sao trùng) ===
   const tuongTinhStartMap: Record<number, number> = {
@@ -302,7 +302,16 @@ function placeTapDieu(
   const tuongTinhStars = [
     'Tướng Tinh', 'Phan An', 'Tức Thần', 'Tai Sát', 'Thiên Sát', 'Chỉ Bối', 'Nguyệt Sát', 'Vong Thần'
   ];
-  placeVongStars(palaces, tuongTinhStartIdx, tuongTinhStars, true, 'fixed', [0, 1, 3, 6, 7, 8, 10, 11]);
+  const tuongTinhCategories: Star['category'][] = ['cat', 'cat', 'sha', 'sha', 'sha', 'sha', 'sha', 'sha'];
+  placeVongStars(
+    palaces,
+    tuongTinhStartIdx,
+    tuongTinhStars,
+    true,
+    'fixed',
+    [0, 1, 3, 6, 7, 8, 10, 11],
+    tuongTinhCategories
+  );
 }
 
 // ============================================================
