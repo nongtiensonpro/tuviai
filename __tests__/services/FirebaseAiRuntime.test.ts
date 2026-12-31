@@ -64,4 +64,30 @@ describe('FirebaseAiService runtime configuration', () => {
       expect.objectContaining({ useLimitedUseAppCheckTokens: true }),
     );
   });
+
+  it('falls back to non-streaming generateContent when the SSE stream fails to parse', async () => {
+    const parseError = Object.assign(new Error('AI: Failed to parse stream (AI/parse-failed)'), {
+      code: 'ai/parse-failed',
+    });
+    const generateContent = jest.fn(async () => ({
+      response: { text: () => '{"summary":"fallback ok"}' },
+    }));
+    jest.mocked(getAI).mockReturnValue({} as never);
+    jest.mocked(getGenerativeModel).mockReturnValue({
+      generateContentStream: jest.fn(async () => {
+        throw parseError;
+      }),
+      generateContent,
+    } as never);
+
+    const result = await FirebaseAiService.analyzeChartJSON(
+      createMockChart(),
+      undefined,
+      undefined,
+      'gemini-3.5-flash-lite',
+    );
+
+    expect(result.summary).toBe('fallback ok');
+    expect(generateContent).toHaveBeenCalledTimes(1);
+  });
 });

@@ -224,6 +224,12 @@ function getErrorCode(error: unknown): string {
   return typeof candidate.code === 'string' ? candidate.code.toLowerCase() : '';
 }
 
+function isStreamParseFailure(error: unknown): boolean {
+  const code = getErrorCode(error);
+  const message = getErrorMessage(error);
+  return code.includes('parse-failed') || /parse-failed|failed to parse stream/i.test(message);
+}
+
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -378,6 +384,14 @@ function normalizeHostedError(
 
   if (isAbortError(error)) {
     return createHostedError('user_cancelled', modelName, { attemptNumber, maxAttempts });
+  }
+
+  if (isStreamParseFailure(error)) {
+    return createHostedError('invalid_json', modelName, {
+      attemptNumber,
+      maxAttempts,
+      message: getErrorMessage(error) || undefined,
+    });
   }
 
   const status = getErrorStatus(error);
@@ -629,7 +643,7 @@ export class FirebaseAiService {
 
     for (let attemptNumber = 1; attemptNumber <= MAX_RETRY_ATTEMPTS; attemptNumber += 1) {
       const timeoutMs = options?.timeoutMs ?? DEFAULT_ANALYZE_TIMEOUT_MS;
-      const { signal, cleanup, wasTimeoutAbort } = combineAbortSignals(options?.abortSignal, timeoutMs);
+      let combinedAbort = combineAbortSignals(options?.abortSignal, timeoutMs);
 
       try {
         const { ai } = await ensureFirebaseRuntime();
@@ -642,28 +656,56 @@ export class FirebaseAiService {
           }),
         });
 
-        const streamResult = await model.generateContentStream(prompt, {
-          signal,
-          timeout: timeoutMs,
-        });
-
         let responseText = '';
         let receivedChunks = 0;
 
-        for await (const chunk of streamResult.stream) {
-          const chunkText = chunk.text();
-          if (!chunkText) {
-            continue;
+        try {
+          const streamResult = await model.generateContentStream(prompt, {
+            signal: combinedAbort.signal,
+            timeout: timeoutMs,
+          });
+
+          for await (const chunk of streamResult.stream) {
+            const chunkText = chunk.text();
+            if (!chunkText) {
+              continue;
+            }
+
+            responseText += chunkText;
+            receivedChunks += 1;
+            options?.onStreamEvent?.({
+              chunkText,
+              fullText: responseText,
+              receivedChars: responseText.length,
+              receivedChunks,
+            });
+          }
+        } catch (streamError: unknown) {
+          if (!isStreamParseFailure(streamError) || combinedAbort.signal.aborted) {
+            throw streamError;
           }
 
-          responseText += chunkText;
-          receivedChunks += 1;
-          options?.onStreamEvent?.({
-            chunkText,
-            fullText: responseText,
-            receivedChars: responseText.length,
-            receivedChunks,
+          // SSE stream có thể bị cắt giữa chừng (proxy/mạng/backend) khiến SDK
+          // báo AI/parse-failed. Thử lại bằng non-streaming generateContent để
+          // không phụ thuộc vào SSE parser.
+          combinedAbort.cleanup();
+          combinedAbort = combineAbortSignals(options?.abortSignal, timeoutMs);
+
+          const fallbackResult = await model.generateContent(prompt, {
+            signal: combinedAbort.signal,
+            timeout: timeoutMs,
           });
+          responseText = fallbackResult.response.text();
+          receivedChunks = responseText ? 1 : 0;
+
+          if (responseText) {
+            options?.onStreamEvent?.({
+              chunkText: responseText,
+              fullText: responseText,
+              receivedChars: responseText.length,
+              receivedChunks,
+            });
+          }
         }
 
         if (!responseText.trim()) {
@@ -687,7 +729,7 @@ export class FirebaseAiService {
           modelName,
           attemptNumber,
           MAX_RETRY_ATTEMPTS,
-          wasTimeoutAbort(),
+          combinedAbort.wasTimeoutAbort(),
         );
 
         if (!shouldRetry(normalizedError, attemptNumber, MAX_RETRY_ATTEMPTS)) {
@@ -704,7 +746,7 @@ export class FirebaseAiService {
         });
         await delay(retryAfterMs);
       } finally {
-        cleanup();
+        combinedAbort.cleanup();
       }
     }
 

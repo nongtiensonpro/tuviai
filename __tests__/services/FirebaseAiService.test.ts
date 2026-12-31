@@ -98,4 +98,21 @@ describe('FirebaseAiService error normalization', () => {
 
     expect(error.code).toBe('user_cancelled');
   });
+
+  it('maps truncated SSE stream errors to retryable invalid_json', () => {
+    const parseError = Object.assign(new Error('AI: Failed to parse stream (AI/parse-failed)'), {
+      code: 'ai/parse-failed',
+    });
+
+    const error = normalizeHostedError(
+      parseError,
+      'gemini-3.5-flash-lite',
+      1,
+      3,
+      false,
+    );
+
+    expect(error.code).toBe('invalid_json');
+    expect(error.retryable).toBe(true);
+  });
 });
