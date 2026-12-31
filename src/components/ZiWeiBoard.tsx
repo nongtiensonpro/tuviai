@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   BirthInfo,
   InsightPayload,
@@ -14,6 +15,7 @@ import { CenterPanel } from './CenterPanel';
 import { PalaceList } from './PalaceList';
 import { InsightDrawer } from './InsightDrawer';
 import { ChartOverview } from './chart/ChartOverview';
+import { ChartAtlas } from './chart/ChartAtlas';
 import { ChartViewSwitcher } from './chart/ChartViewSwitcher';
 import { ExportMenu } from './chart/ExportMenu';
 import { getMainStarsLabel } from '../utils/chartUtils';
@@ -31,6 +33,8 @@ const GRID_CELLS_ORDER = [
   /* R3 */ 3, 'CENTER', 'CENTER', 10,
   /* R4 */ 2, 1, 0, 11,
 ];
+
+
 
 interface ZiWeiBoardProps {
   chart: ZiweiChart;
@@ -127,10 +131,33 @@ export const ZiWeiBoard: React.FC<ZiWeiBoardProps> = ({
 
   const handleZoom = (nextZoom: ChartZoom) => setZoom(nextZoom);
 
+  const handleViewModeChange = (nextMode: ChartViewMode) => {
+    if (nextMode === viewMode) {
+      return;
+    }
+
+    const prefersReducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof document.startViewTransition !== 'function' || prefersReducedMotion) {
+      setViewMode(nextMode);
+      return;
+    }
+
+    // Progressive enhancement: trình duyệt hỗ trợ View Transitions sẽ chuyển
+    // cảnh mượt giữa các cách nhìn; trình duyệt cũ dùng chuyển đổi trực tiếp.
+    const transition = document.startViewTransition(() => {
+      flushSync(() => setViewMode(nextMode));
+    });
+    transition.finished.catch(() => {
+      // Bỏ qua lỗi transition nếu người dùng chuyển view liên tục.
+    });
+  };
+
   return (
-    <div className="ziwei-board-wrapper">
+    <div className={`ziwei-board-wrapper ${viewMode === 'atlas' ? 'is-atlas' : ''}`}>
       <div className="chart-toolbar">
-        <ChartViewSwitcher value={viewMode} onChange={setViewMode} />
+        <ChartViewSwitcher value={viewMode} onChange={handleViewModeChange} />
 
         <div className="chart-toolbar-actions">
           {viewMode !== 'overview' && (
@@ -188,7 +215,7 @@ export const ZiWeiBoard: React.FC<ZiWeiBoardProps> = ({
         </div>
       </div>
 
-      {activePalaceData && viewMode !== 'overview' && (
+      {activePalaceData && viewMode !== 'overview' && viewMode !== 'atlas' && (
         <div className="focus-bar" role="status">
           <div className="focus-bar-info">
             <span className="eyebrow">Đang xem</span>
@@ -240,6 +267,18 @@ export const ZiWeiBoard: React.FC<ZiWeiBoardProps> = ({
           showAuxStars={showAuxStars}
           onSelectPalace={(palaceName) => onPalaceClick?.(palaceName)}
           onOpenInsight={handleOpenPalaceInsight}
+        />
+      )}
+
+      {viewMode === 'atlas' && (
+        <ChartAtlas
+          chart={chart}
+          activePalace={activePalace}
+          showAuxStars={showAuxStars}
+          onSelectPalace={(palaceName) => onPalaceClick?.(palaceName)}
+          onOpenInsight={handleOpenPalaceInsight}
+          onAnalyzePalace={onAnalyzePalace}
+          onStarClick={handleStarClick}
         />
       )}
 

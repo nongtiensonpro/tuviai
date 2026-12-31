@@ -125,17 +125,19 @@ describe('ZiWeiBoard', () => {
     expect(container.querySelector('.insight-drawer')).toBeNull();
   });
 
-  it('switches between overview, list, and board views and persists the choice', async () => {
+  it('switches between overview, list, board and atlas views and persists the choice', async () => {
     await renderBoard();
 
     const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.chart-view-switcher button'));
     const overviewButton = buttons.find((button) => button.textContent?.includes('Đọc nhanh'));
     const listButton = buttons.find((button) => button.textContent?.includes('12 cung'));
     const boardButton = buttons.find((button) => button.textContent?.includes('Bàn 4×4'));
+    const atlasButton = buttons.find((button) => button.textContent?.includes('Thiên đồ'));
 
     expect(overviewButton?.getAttribute('aria-pressed')).toBe('true');
     expect(listButton?.getAttribute('aria-pressed')).toBe('false');
     expect(boardButton?.getAttribute('aria-pressed')).toBe('false');
+    expect(atlasButton?.getAttribute('aria-pressed')).toBe('false');
 
     await act(async () => {
       boardButton?.click();
@@ -152,6 +154,17 @@ describe('ZiWeiBoard', () => {
       await Promise.resolve();
     });
     expect(container.querySelectorAll('.palace-list-item')).toHaveLength(12);
+
+    await act(async () => {
+      atlasButton?.click();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.chart-atlas')).toBeTruthy();
+    expect(container.querySelectorAll('.atlas-node')).toHaveLength(12);
+    expect(atlasButton?.getAttribute('aria-pressed')).toBe('true');
+
+    const savedAtlas = JSON.parse(localStorage.getItem('tuviai_chart_preferences_v1') || '{}') as { viewMode?: string };
+    expect(savedAtlas.viewMode).toBe('atlas');
   });
 
   it('hides auxiliary stars by default and reveals them from the toolbar', async () => {

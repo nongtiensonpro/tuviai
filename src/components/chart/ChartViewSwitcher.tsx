@@ -10,6 +10,7 @@ const MODES: Array<{ value: ChartViewMode; label: string }> = [
   { value: 'overview', label: 'Đọc nhanh' },
   { value: 'list', label: '12 cung' },
   { value: 'board', label: 'Bàn 4×4' },
+  { value: 'atlas', label: 'Thiên đồ' },
 ];
 
 export const ChartViewSwitcher: React.FC<ChartViewSwitcherProps> = ({ value, onChange }) => (

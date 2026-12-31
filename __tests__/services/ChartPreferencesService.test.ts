@@ -42,6 +42,12 @@ describe('ChartPreferencesService', () => {
     });
   });
 
+  it('persists the atlas chart view mode', () => {
+    ChartPreferencesService.update({ viewMode: 'atlas' });
+
+    expect(ChartPreferencesService.load().viewMode).toBe('atlas');
+  });
+
   it('falls back safely on malformed or invalid preference values', () => {
     localStorage.setItem('tuviai_chart_preferences_v1', JSON.stringify({
       viewMode: 'unknown',
